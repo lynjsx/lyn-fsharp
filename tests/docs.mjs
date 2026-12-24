@@ -235,6 +235,21 @@ await Promise.all([0, 1].map(async () => { for (let f; (f = todo.shift());) awai
 if (!only) {
   same(marked.exec(read('docs/browser-stdlib.md'))[0], `<!-- list -->\n${stdlib()}\n<!-- /list -->`, 'docs/browser-stdlib.md has the compiler\'s list (node tests/docs.mjs --write)');
 
+  // The samples on Lyn Admin's Docs tab, all in one app
+  const plain = h => h.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+  const samples = JSON.parse(read('server/Studio/Resources/admin-docs.json')).sections.flatMap(x => [...x.html.matchAll(/<pre>([\s\S]*?)<\/pre>/g)].map(m => plain(m[1])));
+  const files = {};
+  const deeper = code => code.replace(/^(?=.)/gm, '    ');
+  samples.forEach((code, n) => {
+    if (code.startsWith('module AppSetup')) files['app/AppSetup.fs'] = code;
+    else if (/^(app \|>|Setup\.)/m.test(code)) files[`app/Sample${n}.fs`] = `module Sample${n}\n\nopen Lyn\n\nlet sample (app: LynApp) =\n    ignore app\n${deeper(code)}\n`;
+    else if (/^(\[ )?\{\|/.test(code)) files[`ui/api/sample${n}.lynfs`] = `[<Route "/api/sample${n}">]\n[<Public>]\nlet sample${n} () =\n${deeper(code)}\n`;
+    else if (/^(\/\/.*\n)?</.test(code)) files[`ui/components/Sample${n}.lynfs`] = `[<Rpc>]\n[<Public>]\nlet remove (_id: int) : unit = ()\n\nlet SprintAnalytics (projectId: int) = <i>{projectId}</i>\n\nlet Sample${n} (id: int) (projectId: int) =\n    <main>\n${deeper(deeper(code.replace(/^\/\/.*$/gm, '')))}\n    </main>\n`;
+    else files[`ui/api/sample${n}.lynfs`] = `module Api${n}\n\n${code}\n`;
+  });
+  const r = await run(['check', app('admin-docs', files, { bootstrap: 'app/AppSetup.fs' })]);
+  check(samples.length >= 15 && r.code === 0, 'the samples of the Admin docs compile', r.out.slice(0, 1500));
+
   // Links between the guides
   const slug = h => h.toLowerCase().replace(/[`*]/g, '').replace(/[^\w\s-]/g, '').trim().replace(/\s/g, '-');
   for (const f of ['README.md', 'SECURITY.md', 'llms.txt', ...guides]) for (const [, to] of read(f).matchAll(/\]\((?!https?:)([^)\s]+)\)/g)) {
