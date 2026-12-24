@@ -134,6 +134,14 @@ module Auth =
     /// Signs out: the cookie is cleared, and the session it named is worth nothing from now on.
     let signOut () : unit = LynServer.Runtime.Session.SignOut()
 
+/// Who may do what, for `[<Permission>]`, permission="..." and isAllowed.
+module Permissions =
+    type private P = LynServer.Permissions
+    /// Says what the visitor of this request may do; Lyn's own tables of roles aren't asked then.
+    let resolve (allowed: unit -> string list) : unit = P.ResolveUsing(fun _ -> List<string>(allowed ()))
+    /// Names a permission for the screen where roles are edited.
+    let define (key: string) (label: string) (group: string) : unit = P.Define(key, label, group)
+
 /// What only a browser can do. All of it is for handlers.
 module Browser =
     let confirm (question: string) : bool = browser ()
@@ -197,7 +205,7 @@ module Functions =
     let await (_task: Task<'T>) : 'T = browser ()
 
     /// Whether the visitor has a permission.
-    let isAllowed (permission: string) : bool = Permissions.Allowed permission
+    let isAllowed (permission: string) : bool = LynServer.Permissions.Allowed permission
 
     /// Text that is HTML already, and is put into the page as it is. Never for what somebody else wrote.
     let rawHtml (html: string) : LynNode = LynNode html

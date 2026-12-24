@@ -70,6 +70,7 @@ let private friendly (u: Unit1) (all: Unit1 list) (d: FSharpDiagnostic) (pos: in
     | 58 -> "The indentation is off here: this line has to begin further to the right, or exactly below the one that it belongs to"
     | 10 when m.StartsWith "Unexpected symbol ')'" && (u.Src.Text.Length <= pos || u.Src.Text[pos] <> ')') -> "The code in these braces isn't complete: something is missing at its end"
     | 1 when m.Contains "LynHandler" || m.Contains "LynProbe" -> m
+    | 1 when m.Contains "expected to have type 'unit' but here has type 'LynNode'" -> "An if without else works right behind the { only. Here it needs one, such as else <></>, or braces of its own: <>{if ... then ...}</>"
     | 27 -> m.Replace("Consider using the mutable keyword", "In a component, let x = state ... makes a value that handlers may change; in other code it takes the mutable keyword")
     | _ -> m
 

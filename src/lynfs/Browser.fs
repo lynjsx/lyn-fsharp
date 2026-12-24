@@ -67,7 +67,10 @@ type Checked =
         else
             let written = if r.StartLine = r.EndLine then c.Lines[r.StartLine - 1].Substring(r.StartColumn, r.EndColumn - r.StartColumn) else String.Join("\n", Seq.append [ c.Lines[r.StartLine - 1][r.StartColumn ..] ] (Seq.append c.Lines[r.StartLine .. r.EndLine - 2] [ c.Lines[r.EndLine - 1][.. r.EndColumn - 1] ]))
             let bare (t: string) = String.filter (Char.IsWhiteSpace >> not) t
-            if written.Contains "LynMarkup." || bare written = bare (c.Unit.Src.Text.Substring(a, b - a)) then Some(a, b) else None
+            if written.Contains "LynMarkup." || bare written = bare (c.Unit.Src.Text.Substring(a, b - a)) then
+                // (what follows elif is an if by itself)
+                if String.CompareOrdinal(c.Unit.Src.Text, a, "elif", 0, 4) = 0 && Char.IsWhiteSpace c.Unit.Src.Text[a + 4] then Some(a + 2, b) else Some(a, b)
+            else None
 
     /// Whether the compiler put brackets around what is there: {for x in list -> ...} is a list.
     member c.Wrapped(r: range, a: int) = c.Lines[r.StartLine - 1][r.StartColumn] = '[' && c.Unit.Src.Text[a] <> '['
@@ -162,6 +165,8 @@ and Facts(job: Job, m: Member) =
                     moving.Add(idOf v) |> ignore
                     go <- true
 
+    /// What a name at the top of the component stands for.
+    member _.Init(v: FSharpMemberOrFunctionOrValue) = locals |> Seq.tryPick (fun (w, init) -> if idOf w = idOf v && not w.IsMutable then Some init else None)
     member _.Signals = signals
     member _.Calls = signals.Values |> Seq.filter (fun s -> s.Kind = "call") |> List.ofSeq
     member _.Moving = moving
@@ -420,6 +425,8 @@ type Island(job: Job, m: Member, plan: Plan) =
     let pending = Dictionary<string, FSharpExpr>()
     let mutable spots = 0
     let mutable whole = None
+    /// The permissions around the markup that is being read.
+    let mutable within: Guard list = []
 
     let keyFor (name: string) =
         let mutable n = name
@@ -474,7 +481,7 @@ type Island(job: Job, m: Member, plan: Plan) =
                 before.Add(Front.Take(k, scopes, what))
                 k
 
-    member _.Env(f: Frame) = noEnv f true
+    member _.Env(f: Frame) = { noEnv f true with Guards = within }
 
     override _.Stateful(e, env) = facts.Moves(e, fun k -> (match env.Origins.TryFind k with Some Moves -> true | _ -> false))
 
@@ -488,7 +495,9 @@ type Island(job: Job, m: Member, plan: Plan) =
             | _ -> if facts.IsParameter v && kind v.FullType = 'F' && kind (strip v.FullType).GenericArguments[1] = 'U' then Some "null" else None
 
     override x.Take(e, env) =
-        if not (carried 0 e.Type) || kind e.Type = 'U' then None
+        // (x.Value on an option reads x in place, which gives it a type that can't be named)
+        let given = match e with Value v -> v.FullType | _ -> e.Type
+        if not (carried 0 given) || kind given = 'U' then None
         elif env.Guards |> List.exists (function Unclear _ -> true | _ -> false) && not (needsServer e env) then None
         else
             // A name that means something else further down would mean that here
@@ -496,25 +505,26 @@ type Island(job: Job, m: Member, plan: Plan) =
                              | Value v when not v.IsModuleValueOrMember && not (env.Names.ContainsKey(idOf v)) && (facts.Names |> Seq.filter ((=) v.DisplayName) |> Seq.length) > 1 ->
                                 no y.Range $"{v.DisplayName} has two meanings in this component: give the second one another name"
                              | _ -> ()); true) e
+            // A name, or a field of one: written as such, wherever the compiler says it stands
             let rec chain e =
                 match e with
-                | Value v -> Some v.DisplayName
-                | FSharpFieldGet(Some o, _, f) -> chain o |> Option.map (fun n -> n + "_" + f.Name)
-                | Coerce(_, y) -> chain y
+                | Value v when not v.IsCompilerGenerated || facts.Names.Contains v.DisplayName -> Some [ v.DisplayName ]
+                | FSharpFieldGet(Some o, _, f) -> chain o |> Option.map (fun n -> n @ [ f.Name ])
+                | Coerce(_, y) | AddressOf y -> chain y
+                | Application(f, _, l) when not l.IsEmpty && List.forall isUnit l && kind f.Type <> 'F' -> chain f
+                | Call(Some o, m, _, _, l) when m.LogicalName = "get_Value" && List.forall isUnit l && nameOf (match o with Value v -> v.FullType | _ -> o.Type) = "Microsoft.FSharp.Core.FSharpOption`1" -> chain o |> Option.map (fun n -> n @ [ "Value" ])
                 | _ -> None
+            let shown k = Some(if hasMarkup e.Type then $"__fs.node(p.{k})" else $"p.{k}")
+            match chain e with
+            | Some path -> shown (take x "" (Choice1Of2("(" + String.concat "." path + ")")) env e.Range ((String.concat "_" path).Split '`' |> String.concat ""))
+            | None ->
             let ok = home.Syntax.Value.IsExpression e.Range && (match env.Outer with ValueSome r -> r <> e.Range | ValueNone -> true)
-            let ranged = match e with DecisionTree _ -> None | Let _ | Sequential _ | LetRec _ -> None | _ when ok -> home.Range e.Range | _ -> None
-            match ranged with
+            match (match e with DecisionTree _ | Let _ | Sequential _ | LetRec _ -> None | _ when ok -> home.Range e.Range | _ -> None) with
             | None -> None
+            | Some _ when not (isInner e) && isMade e -> None
             | Some(a, b) when isInner e && not (home.Wrapped(e.Range, a)) && (let t = home.Unit.Src.Text.Substring(a, b - a) in not (t.Contains "Seq." || t.StartsWith "seq")) -> None
-            | Some(a, b) when home.Wrapped(e.Range, a) ->
-                let k = take x "" (Choice2Of2(a, -b)) env e.Range "k"
-                Some(if hasMarkup e.Type then $"__fs.node(p.{k})" else $"p.{k}")
-            | Some r ->
-                let text = home.Unit.Src.Text.Substring(fst r, snd r - fst r)
-                let name = (chain e |> Option.defaultValue "k").Split '`' |> String.concat ""
-                let k = take x "" (match chain e with Some _ when not (text.Contains '\n') -> Choice1Of2 $"({text})" | _ -> Choice2Of2 r) env e.Range name
-                Some(if hasMarkup e.Type then $"__fs.node(p.{k})" else $"p.{k}")
+            | Some(a, b) when home.Wrapped(e.Range, a) -> shown (take x "" (Choice2Of2(a, -b)) env e.Range "k")
+            | Some r -> shown (take x "" (Choice2Of2 r) env e.Range "k")
 
     override x.TakeText(name, code, env, r) = "p." + take x "" (Choice1Of2 code) env r "may"
 
@@ -564,8 +574,37 @@ type Island(job: Job, m: Member, plan: Plan) =
                 let known = l |> List.choose (function Choice1Of3 c -> Some c | _ -> None)
                 if known.IsEmpty || (needAll && known.Length < l.Length) then Choice2Of3() else Choice1Of3(join known)
         match e with
+        // (the name of a condition that follows state stands for what it is)
+        | Value v when facts.Moving.Contains(idOf v) && (facts.Init v).IsSome && kind v.FullType = 'B' -> x.Condition((facts.Init v).Value, want, env)
+        | Call(None, f, _, _, ([ a; Const((:? bool as b), _) ] | [ Const((:? bool as b), _); a ])) when f.LogicalName = "op_Equality" || f.LogicalName = "op_Inequality" -> x.Condition(a, (want = (b = (f.LogicalName = "op_Equality"))), env)
+        | Let((v, init, _), b) -> x.Condition(b, want, env.With(v, "", (if x.Stateful(init, env) then Moves else Hazy)))
         | _ when not (x.Stateful(e, env)) ->
             if exists (function Value v -> env.Origins.TryFind(idOf v) = Some Hazy | _ -> false) e then Choice3Of3 e.Range
+            elif isMade e then
+                // The test of a pattern, which the source doesn't have as an expression: said anew, for a name or a field of one
+                let rec path e =
+                    match e with
+                    | Value v when not v.IsCompilerGenerated || facts.Names.Contains v.DisplayName -> Some v.DisplayName
+                    | FSharpFieldGet(Some o, _, f) -> path o |> Option.map (fun n -> n + "." + f.Name)
+                    | Coerce(_, y) -> path y
+                    | _ -> None
+                let said =
+                    match (match e with Application(f, _, l) when List.forall isUnit l -> f | e -> e) with
+                    | Call(None, _, _, _, [ y; Const(c, _) ]) when (match c with :? string | :? int | :? char -> true | _ -> false) ->
+                        path y |> Option.map (fun n -> n + " = " + (match c with :? string as s -> literal s | :? char as c -> "char " + string (int c) | c -> "(" + string c + ")"))
+                    | Call(o, m, _, _, args) when m.LogicalName.StartsWith "get_" && (Option.toList o @ args |> List.filter (isUnit >> not)).Length = 1 ->
+                        path (Option.toList o @ args).Head |> Option.map (fun n -> n + "." + m.LogicalName[4..])
+                    | UnionCaseTest(y, t, c) ->
+                        let case =
+                            match kind t with
+                            | 'O' -> if c.Fields.Count > 0 then "Some _" else "None"
+                            | 'L' -> if c.Fields.Count > 0 then "_ :: _" else "[]"
+                            | _ -> (let d = (define t).Value in (if d.AccessPath = "global" then "" else d.AccessPath + ".") + d.DisplayName + "." + c.Name + (if c.Fields.Count > 0 then " _" else ""))
+                        path y |> Option.map (fun n -> $"match {n} with {case} -> true | _ -> false")
+                    | _ -> None
+                match said with
+                | Some t -> Choice1Of3(if want then Said t else Not(Said t))
+                | None -> Choice3Of3 e.Range
             else
                 match home.Range e.Range with
                 | Some(a, b) -> Choice1Of3(if want then Range(a, b) else Not(Range(a, b)))
@@ -576,6 +615,8 @@ type Island(job: Job, m: Member, plan: Plan) =
         | IfThenElse(a, Const((:? bool as t), _), b) when t ->
             if want then both [ x.Condition(a, true, env); x.Condition(b, true, env) ] Any true else both [ x.Condition(a, false, env); x.Condition(b, false, env) ] All false
         | Call(None, f, _, _, [ a ]) when fullName f = "Microsoft.FSharp.Core.Operators.not" -> x.Condition(a, not want, env)
+        | IfThenElse(a, b, c) ->
+            both [ both [ x.Condition(a, true, env); x.Condition(b, want, env) ] All false; both [ x.Condition(a, false, env); x.Condition(c, want, env) ] All false ] Any true
         | _ -> Choice2Of3()
 
     override x.Sides(e, env) =
@@ -693,7 +734,15 @@ type Island(job: Job, m: Member, plan: Plan) =
         let holds e = x.Stateful(e, env0)
         for s in statements body do
             match s with
-            | PermissionOf(_, _, inner) -> x.Walk inner
+            | PermissionOf(_, p, inner) ->
+                let outer = within
+                (match p with
+                 | Const((:? string as key), _) -> within <- within @ [ Scope(When(Said $"isAllowed {literal key}")) ]
+                 | _ -> (match home.Range p.Range with
+                         | Some(a, b) when not (holds p) -> within <- within @ [ Scope(When(Said $"isAllowed ({home.Unit.Src.Text.Substring(a, b - a)})")) ]
+                         | _ -> job.Errors.Add(home.Error(p.Range, "permission is known to the server: a text, or a value from there"))))
+                x.Walk inner
+                within <- outer
             | Writes("Tag", id, _) -> (stack.Push element; element <- id)
             | Writes("End", _, _) -> element <- stack.Pop()
             | Writes("Attr", _, [ n; v ]) when holds v ->

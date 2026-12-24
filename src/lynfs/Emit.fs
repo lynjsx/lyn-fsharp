@@ -24,7 +24,7 @@ let keyOf (m: FSharpMemberOrFunctionOrValue) =
     let name = if m.IsPropertyGetterMethod && m.CompiledName.StartsWith "get_" then m.CompiledName[4..] else m.DisplayNameCore
     if name.StartsWith "|" then name.Trim('|').Split('|').[0] + "Pattern" else owner + "." + name
 
-let fullName (m: FSharpMemberOrFunctionOrValue) = (match m.DeclaringEntity with Some d -> entityName d + "." | None -> "") + m.DisplayNameCore
+let fullName (m: FSharpMemberOrFunctionOrValue) = (match m.DeclaringEntity with Some d -> entityName d + "." | None -> "") + (if m.LogicalName.StartsWith "op_" then m.LogicalName else m.DisplayNameCore)
 
 let hasAttribute (name: string) (m: FSharpMemberOrFunctionOrValue) = m.Attributes |> Seq.exists (fun a -> entityName a.AttributeType = "Lyn." + name + "Attribute")
 
@@ -56,8 +56,15 @@ let (|PermissionOf|_|) e =
     | IfThenElse(Writes("Allowed", id, [ p ]), body, _) -> Some(id, p, body)
     | _ -> None
 
-/// for, if and yield in a list are calls of Seq's functions that nobody wrote.
+/// What the compiler made out of something at the same place: the test of a pattern, for, if and yield in a list.
 let rec isInner e = match e with Coerce(_, y) -> isInner y | Call(None, m, _, _, _) -> (let n = keyOf m in n.StartsWith "Seq." || n = "Operators.seq") | _ -> false
+let isMade (e: FSharpExpr) =
+    isInner e
+    || (match e with
+        | UnionCaseTest _ | UnionCaseGet _ | TupleGet _ | TypeTest _ | UnionCaseTag _ -> true
+        | Call(None, _, _, _, [ y; Const _ ]) -> y.Range = e.Range
+        | IfThenElse(a, _, _) -> a.Range = e.Range
+        | _ -> false)
 
 let str e = match e with Const(s, _) -> string s | _ -> ""
 
@@ -251,7 +258,7 @@ type Part(script: Script) =
             let taken = if env.Server && kind e.Type <> 'F' && not (x.Moving(e, env)) then x.Taken(e, env) else None
             match taken with
             | Some t -> t
-            | None -> x.Write(e, if isInner e then env else { env with Outer = ValueSome e.Range })
+            | None -> x.Write(e, if isMade e then env else { env with Outer = ValueSome e.Range })
 
     /// A value that only the server's things decide. In a handler only what has a name goes along: the rest runs there.
     member private x.Taken(e: FSharpExpr, env: Env) : string option =
@@ -841,9 +848,12 @@ type Part(script: Script) =
 
     member private x.Decide(e: FSharpExpr, d: FSharpExpr, targets: (FSharpMemberOrFunctionOrValue list * FSharpExpr) list, env: Env) : string =
         let clause = x.Clauses(e, d, env)
+        let first = env
         let rec go d (env: Env) : string =
             match d with
-            | IfThenElse(a, b, c) -> $"({x.Ex(a, env)} ? {go b env} : {go c env})"
+            | IfThenElse(a, b, c) ->
+                let yes, not' = if isMade a then env, env else x.Sides(a, env)
+                $"({x.Ex(a, env)} ? {go b yes} : {go c not'})"
             | Let((v, init, _), b) ->
                 let front, env' = x.Let(v, init, env, false)
                 let rest = go b env'
@@ -852,7 +862,7 @@ type Part(script: Script) =
                 let vs, body = targets[i]
                 let mutable front = ""
                 let env0 : Env = clause i
-                let mutable env' = { env with Guards = env0.Guards; Declared = env0.Declared }
+                let mutable env' = (if obj.ReferenceEquals(env0, first) then env else { env with Guards = env0.Guards; Declared = env0.Declared })
                 for v, y in List.zip vs values do
                     let code = x.Ex(y, env)
                     let f, n = x.Bind(v, code, x.OriginOf(v, y, env'), env')
@@ -865,15 +875,18 @@ type Part(script: Script) =
 
     member private x.DecideIn(e: FSharpExpr, d: FSharpExpr, targets: (FSharpMemberOrFunctionOrValue list * FSharpExpr) list, env: Env, sink: Sink) : string =
         let clause = x.Clauses(e, d, env)
+        let first = env
         let rec go d (env: Env) : string =
             match d with
-            | IfThenElse(a, b, c) -> $"if ({x.Ex(a, env)}) {{ {go b env} }} else {{ {go c env} }}"
+            | IfThenElse(a, b, c) ->
+                let yes, not' = if isMade a then env, env else x.Sides(a, env)
+                $"if ({x.Ex(a, env)}) {{ {go b yes} }} else {{ {go c not'} }}"
             | Let((v, init, _), b) -> (let front, env' = x.Let(v, init, env, true) in front + go b env')
             | DecisionTreeSuccess(i, values) ->
                 let vs, body = targets[i]
                 let sb = Text.StringBuilder()
                 let env0 : Env = clause i
-                let mutable env' = { env with Guards = env0.Guards; Declared = env0.Declared }
+                let mutable env' = (if obj.ReferenceEquals(env0, first) then env else { env with Guards = env0.Guards; Declared = env0.Declared })
                 for v, y in List.zip vs values do
                     let code = x.Ex(y, env)
                     let origin = x.OriginOf(v, y, env')
