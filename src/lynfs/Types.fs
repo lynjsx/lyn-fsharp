@@ -64,6 +64,9 @@ let show (t: FSharpType) = Front.words (t.Format FSharpDisplayContext.Empty) |> 
 
 let isTask (t: FSharpType) = (nameOf t).StartsWith "System.Threading.Tasks.Task"
 
+/// Whether there is markup in a value of this type.
+let rec hasMarkup (t: FSharpType) = match kind t with 'H' -> true | 'O' | 'L' | 'Q' | 'Y' -> hasMarkup (args t).Head | _ -> false
+
 /// Whether a value of this type can go to the page.
 let rec carried (depth: int) (t: FSharpType) =
     depth > 8

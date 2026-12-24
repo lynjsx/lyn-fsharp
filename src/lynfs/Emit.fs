@@ -384,6 +384,8 @@ type Part(script: Script) =
         | FSharpFieldGet(Some y, t, f) ->
             (match define t with Some d when d.IsFSharpRecord -> script.Read(d, f.Name) | _ -> no e.Range $"{show t}.{f.Name} is on the server only")
             $"{x.Ex(y, env)}.{f.Name}"
+        // (a text is a sequence of characters)
+        | Coerce(t, y) when kind t = 'Y' && kind y.Type = 'S' -> $"""{x.Ex(y, env)}.split("")"""
         | Coerce(t, y) -> x.Ex(y, env)
         | AddressOf y -> x.Ex(y, env)
         | ValueSet(v, y) ->
@@ -506,6 +508,8 @@ type Part(script: Script) =
         let rec format f = match f with Let((_, init, _), _) -> format init | Call(None, m, _, _, [ a ]) when m.LogicalName = "sprintf" || m.LogicalName = "failwithf" || m.LogicalName = "printfn" || m.LogicalName = "printf" -> Some(m.LogicalName, a) | Application(g, _, []) -> format g | _ -> None
         match f with
         | Application(g, _, more) -> x.Apply(g, more @ args, e, env)
+        // (F# reads some properties with a () behind them)
+        | _ when kind f.Type <> 'F' && args |> List.forall isUnit -> x.Ex(f, env)
         | _ ->
             match format f with
             | Some(name, fmt) ->

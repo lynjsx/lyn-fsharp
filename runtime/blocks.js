@@ -556,6 +556,15 @@ __lyn.extend('blocks', ({ global, lyn, php, report, runHandler, applyAttr, isPla
     let cur = after ? after.nextSibling : parent.firstChild;
     for (let i = 0; i < vnodes.length; i++) {
       const v = vnodes[i];
+      if (v.tag === null && cur && cur !== end && cur.nodeType === 3) {
+        // Texts side by side are one text in the server's HTML: each gets its own part of it
+        const more = i + 1 < vnodes.length && vnodes[i + 1].tag === null;
+        if (v.text === '') {
+          parent.insertBefore(createIn(parent, v, mounts), cur);
+          continue;
+        }
+        if (more && cur.nodeValue.length > v.text.length && cur.nodeValue.startsWith(v.text)) cur.splitText(v.text.length);
+      }
       if (cur && cur !== end && canAdopt(cur, v)) {
         const next = cur.nextSibling; // (a component may put its own node in cur's place)
         adopt(cur, v, mounts);

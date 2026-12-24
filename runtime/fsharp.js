@@ -57,7 +57,7 @@ __lyn.extend('fsharp', ({ global, lyn, php, modules, raw }) => {
   const d2i = (d) => (Number.isNaN(d) ? 0 : d >= 2147483647 ? 2147483647 : d <= -2147483648 ? -2147483648 : Math.trunc(d) | 0);
   const d2l = (d) => (Number.isNaN(d) ? 0 : d >= 9223372036854775807 ? '9223372036854775807' : d <= -9223372036854775808 ? '-9223372036854775808' : small(BigInt(Math.trunc(d))));
   const num = (v) => (typeof v === 'string' ? Number(v) : v);
-  const ipow = (a, n) => { if (n < 0) return idiv(1, ipow(a, -n)); let r = 1; for (let i = 0; i < n; i++) r = Math.imul(r, a); return r; };
+  const ipow = (a, n) => { if (n < 0) return idiv(1, ipow(a, -n)); let r = 1; for (let i = 0; i < n && r !== 0 && a !== 1; i++) { r *= a; if (r > 2147483647 || r < -2147483648) raise('OverflowException', 'Arithmetic operation resulted in an overflow.'); } return r; };
 
   // --- decimals: digits as text, as .NET keeps them (1.10 stays 1.10)
   const cut = (s) => { const neg = s[0] === '-'; const t = neg ? s.slice(1) : s; const i = t.indexOf('.'); const digits = i < 0 ? t : t.slice(0, i) + t.slice(i + 1); return { n: BigInt(digits) * (neg ? -1n : 1n), e: i < 0 ? 0 : t.length - i - 1 }; };
@@ -121,7 +121,7 @@ __lyn.extend('fsharp', ({ global, lyn, php, modules, raw }) => {
   };
 
   // --- text of numbers
-  /** A float as .NET writes it: 3, 0.1, 1E+16. */
+  /** A float as .NET 11 writes it: 3, 0.1, 1E+17. */
   function d(v) {
     if (typeof v === 'string') return v; // NaN and Infinity, which JSON has as text
     if (Number.isNaN(v)) return 'NaN';
@@ -130,7 +130,7 @@ __lyn.extend('fsharp', ({ global, lyn, php, modules, raw }) => {
     if (v === 0) return Object.is(v, -0) ? '-0' : '0';
     const [m, e] = v.toExponential().split('e');
     const n = Number(e);
-    if (n >= -5 && n < 15) return plain(v);
+    if (n >= -4 && n < 17) return plain(v);
     return m + 'E' + (n < 0 ? '-' : '+') + String(Math.abs(n)).padStart(2, '0');
   }
   const show = (v) => (v === null || v === undefined ? null : d(v));

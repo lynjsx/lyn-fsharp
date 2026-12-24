@@ -509,12 +509,12 @@ type Island(job: Job, m: Member, plan: Plan) =
             | Some(a, b) when isInner e && not (home.Wrapped(e.Range, a)) && (let t = home.Unit.Src.Text.Substring(a, b - a) in not (t.Contains "Seq." || t.StartsWith "seq")) -> None
             | Some(a, b) when home.Wrapped(e.Range, a) ->
                 let k = take x "" (Choice2Of2(a, -b)) env e.Range "k"
-                Some(if kind e.Type = 'H' then $"__fs.node(p.{k})" else $"p.{k}")
+                Some(if hasMarkup e.Type then $"__fs.node(p.{k})" else $"p.{k}")
             | Some r ->
                 let text = home.Unit.Src.Text.Substring(fst r, snd r - fst r)
                 let name = (chain e |> Option.defaultValue "k").Split '`' |> String.concat ""
                 let k = take x "" (match chain e with Some _ when not (text.Contains '\n') -> Choice1Of2 $"({text})" | _ -> Choice2Of2 r) env e.Range name
-                Some(if kind e.Type = 'H' then $"__fs.node(p.{k})" else $"p.{k}")
+                Some(if hasMarkup e.Type then $"__fs.node(p.{k})" else $"p.{k}")
 
     override x.TakeText(name, code, env, r) = "p." + take x "" (Choice1Of2 code) env r "may"
 
