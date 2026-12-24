@@ -361,6 +361,12 @@ type Out(marks: bool) =
         else
             let struct (l, c, p, n) = places[found]
             if n < 0 || l <> atLine then p else p + (atCol - c)
+    /// The other way around: the line and the column that a place of the source came to.
+    member o.Written(pos: int) : (int * int) option =
+        let mutable best = None
+        for struct (l, c, p, n) in places do
+            if n >= 0 && p <= pos && (match best with Some struct (_, _, q) -> p >= q | None -> true) && o.Source(l, c + pos - p) = pos then best <- Some struct (l, c, p)
+        best |> Option.map (fun struct (l, c, p) -> l, c + pos - p)
     /// The end of something that ends here.
     member o.SourceEnd(atLine: int, atCol: int) : int =
         let i = places.FindLastIndex(fun (struct (l, c, _, _)) -> l < atLine || (l = atLine && c <= atCol - 1))

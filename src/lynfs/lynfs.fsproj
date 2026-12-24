@@ -25,6 +25,7 @@
     <Compile Include="Loading.fs" />
     <Compile Include="Compiler.fs" />
     <Compile Include="Built.fs" />
+    <Compile Include="Lsp.fs" />
     <Compile Include="Program.fs" />
     <ProjectReference Include="../Lyn/Lyn.FSharp.fsproj" />
     <!-- F#'s own compiler, from the SDK that is here: nothing is downloaded, and it isn't copied either -->

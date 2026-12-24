@@ -154,7 +154,10 @@ public sealed partial class LynProject : IDisposable
     }
 
     private string SourceOf(string path) =>
-        _planned is { } p && p.Path == path ? p.Source : File.ReadAllText(path, Encoding.UTF8);
+        _planned is { } p && p.Path == path ? p.Source : Unsaved?.Invoke(path) ?? File.ReadAllText(path, Encoding.UTF8);
+
+    /// <summary>For the language server: a file's text as it is in the editor, or null for the one on disk.</summary>
+    public Func<string, string?>? Unsaved { get; set; }
 
     private string CodeState() => StateOf(Config.SourceFiles().Concat(Config.CodeFiles()));
 
@@ -485,7 +488,7 @@ public sealed partial class LynProject : IDisposable
     /// <summary>The mistakes a build of this project stops at, with <paramref name="planned"/> in place of that file.</summary>
     private List<Dictionary<string, object?>> WholeBuildProblems((string Path, string Source)? planned)
     {
-        using var other = new LynProject(Config) { _planned = planned, _checkOnly = true };
+        using var other = new LynProject(Config) { _planned = planned, _checkOnly = true, Unsaved = Unsaved };
         try { other.Rebuild(); }
         catch (LynErrors.CompileError ce) { return ce.All.Select(Diagnostic).ToList(); }
         return new();

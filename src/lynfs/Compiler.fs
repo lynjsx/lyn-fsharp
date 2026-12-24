@@ -64,6 +64,12 @@ type Made =
       Written: string
       File: FileCompiler.CompiledFile }
 
+/// What the last check looked at: for the editor.
+type Look =
+    { Units: Unit1 list
+      Written: (Unit1 * Out * string) list
+      Options: FSharpProjectOptions }
+
 let private strings (o: obj) = match o with :? (obj[]) as l -> l |> Array.map string |> List.ofArray | :? (string[]) as l -> List.ofArray l | null -> [] | o -> [ string o ]
 
 type HostCompiler() =
@@ -263,7 +269,13 @@ type HostCompiler() =
             if s.Count > 0 then stores[f.Name] <- s
         Analyzer.FileGraph(Renders = renders, Stores = stores)
 
-    member _.Make(config: LynConfig, files: (string * string) list, code: (string * string) list) : Made list * (string * Out * Unit1) list =
+    /// The folder below .lyn-cache/fsharp for what F# checks: an editor's is another one than the server's.
+    member val Folder = "check" with get, set
+    member val Last: Look option = None with get, set
+    member _.Checker = checker.Value
+    member _.Read(root, path, text) = Front.read checker.Value parsing root path text
+
+    member x.Make(config: LynConfig, files: (string * string) list, code: (string * string) list) : Made list * (string * Out * Unit1) list =
         lock sync (fun () ->
             let root = config.Root
             let cache = Path.Combine(config.CacheDir, "fsharp")
@@ -278,7 +290,7 @@ type HostCompiler() =
             let units = Front.order units
             let index = Index units
             // First as F# to check, with everything in it that says where it comes from
-            let folder = Path.Combine(cache, "check")
+            let folder = Path.Combine(cache, x.Folder)
             let written =
                 units |> each errors (fun u ->
                     let e = Emitter(u, index, None)
@@ -293,6 +305,7 @@ type HostCompiler() =
                   OtherOptions = [| yield! HostCompiler.Flags; for r in references [ Path.Combine(root, "lib") ] do yield "-r:" + r |]
                   ReferencedProjects = [||]; IsIncompleteTypeCheckEnvironment = false; UseScriptResolutionRules = false
                   LoadTime = DateTime.UnixEpoch; UnresolvedReferences = None; OriginalLoadReferences = []; Stamp = None }
+            x.Last <- Some { Units = units; Written = written; Options = options }
             let result = checker.Value.ParseAndCheckProject options |> Async.RunSynchronously
             let byPath = dict [ for u, o, p in written -> p, (u, o) ]
             // What follows from a line that F# couldn't read says nothing: only the first such place in a file counts

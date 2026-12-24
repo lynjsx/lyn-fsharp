@@ -3,7 +3,7 @@
     <TargetFramework>net11.0</TargetFramework>
     <AssemblyName>Lyn.FSharp</AssemblyName>
     <Version>0.1.0</Version>
-    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- The F# library of the SDK that is here: nothing is downloaded -->
     <DisableImplicitFSharpCoreReference>true</DisableImplicitFSharpCoreReference>
     <DisableImplicitSystemValueTupleReference>true</DisableImplicitSystemValueTupleReference>

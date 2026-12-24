@@ -9,6 +9,9 @@ open LynServer
 [<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
 let private compiler () : Compiler.IHostCompiler = Lynfs.Compiler.HostCompiler()
 
+[<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
+let private language () : int = Lynfs.Lsp.run ()
+
 [<EntryPoint>]
 let main args =
     CultureInfo.DefaultThreadCurrentCulture <- CultureInfo.InvariantCulture
@@ -22,4 +25,5 @@ let main args =
         with
         | :? LynErrors.CompileError as e -> eprintfn "%s" (string e); 1
         | :? IOException | :? UnauthorizedAccessException | :? InvalidOperationException as e -> eprintfn "Error: %s" e.Message; 1
+    | "lsp" :: _ when whole -> language ()
     | _ -> Cli.LynCli.Run(args, Console.Out, Console.Error)

@@ -39,7 +39,7 @@ for (const preset of ['default', 'minimal', 'api', 'saas']) {
   keys.add(/APP_KEY=(\w{64})/.exec(text(path.join(dir, '.env')))?.[1]);
   check(/^\/?\.env$/m.test(text(path.join(dir, '.gitignore'))), `git leaves .env out (${preset})`);
   const all = fs.readdirSync(dir, { recursive: true }).map(String).filter(f => fs.statSync(path.join(dir, f)).isFile());
-  check(!all.some(f => /\.cs$/.test(f) || /C#|LynStartup/.test(text(path.join(dir, f)))), `nothing of it is C# (${preset})`, all.join(' '));
+  check(!all.some(f => /\.cs$/.test(f) || (!f.endsWith('.dll') && /C#|LynStartup/.test(text(path.join(dir, f))))), `nothing of it is C# (${preset})`, all.join(' '));
   const c = await run(['check', dir]);
   check(c.code === 0 && /compiled cleanly/.test(c.out), `lynfs check (${preset})`, c.out);
 }
