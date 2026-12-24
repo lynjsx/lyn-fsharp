@@ -1,8 +1,8 @@
-build/
+/build/
 node_modules/
 .lyn-cache/
 .lyn-queue/
-storage/
+examples/*/storage/
 *.sqlite
 *.sqlite-*
 .DS_Store
