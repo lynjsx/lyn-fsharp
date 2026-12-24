@@ -1,6 +1,7 @@
 # Database
 
-`"database": "database/app.sqlite"` in `lyn.json` is all that SQLite needs. The file is made with the first query.
+`"database": "database/app.sqlite"` in `lyn.json` is all that SQLite needs, besides the `sqlite3` program. The file is
+made with the first query.
 
 ```fsharp
 // database/migrations/M20260101000000_create_accounts.fs

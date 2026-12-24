@@ -40,7 +40,8 @@ by F#'s own compiler, so a wrong type or name is an error at its line, in markup
 
 ## Try it
 
-You need the .NET SDK 11.0 and `make`, on Linux or macOS.
+You need the .NET SDK 11.0 and `make`, on Linux or macOS, and the `sqlite3` program for apps with a database (macOS has it;
+on Debian and Ubuntu it is `apt install sqlite3`).
 
 ```sh
 git clone https://github.com/lynjsx/lyn-fsharp

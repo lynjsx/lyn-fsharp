@@ -1,6 +1,6 @@
 # Lyn F# (.lynfs)
 
-> The F# port of Lyn: components with markup and state in F#, drawn on the server, live in the browser. Version 0.1.0, incubating: early, not security-reviewed, may change. Needs the .NET SDK 11.0 (made with 11.0.101).
+> The F# port of Lyn: components with markup and state in F#, drawn on the server, live in the browser. Version 0.1.0, incubating: early, not security-reviewed, may change. Needs the .NET SDK 11.0 (made with 11.0.101), and the `sqlite3` program for a database.
 
 ## Files and commands
 - `ui/**/*.lynfs` or `.lfs` (the same), pages in `ui/pages` (`tasks/[id].lynfs` is `/tasks/7`, `layout.lynfs`, `not_found.lynfs`), F# in `app/`, start-up code in `app/AppSetup.fs` (`module AppSetup`, `let configure (app: LynApp) = ...`), settings in `lyn.json`, migrations in `database/migrations`. No `.fsproj`: the order of files is found by itself

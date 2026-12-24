@@ -1,6 +1,6 @@
 # Getting started
 
-You need the .NET SDK 11.0. How to get the `lynfs` command is in the [README](../README.md#try-it).
+You need the .NET SDK 11.0, and the `sqlite3` program for a database. How to get the `lynfs` command is in the [README](../README.md#try-it).
 
 ```sh
 lynfs new my-app

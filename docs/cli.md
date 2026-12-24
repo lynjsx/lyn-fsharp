@@ -51,7 +51,7 @@ lynfs build my-app --out=../my-app-built
 ```
 
 The new folder has the app, `lyn.json` and the public files. Neither F#'s compiler nor your sources are in it, and it needs
-only the .NET 11 runtime. How to start it is in the text that `lynfs build` prints. Set `APP_ENV=production` and
+only the .NET 11 runtime, and `sqlite3` for a database. How to start it is in the text that `lynfs build` prints. Set `APP_ENV=production` and
 `APP_KEY` there.
 
 Put a proxy in front that does HTTPS, such as Caddy or nginx.
