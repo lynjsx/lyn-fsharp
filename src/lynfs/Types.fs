@@ -8,6 +8,8 @@ open FSharp.Compiler.Text
 /// Something that the browser can't do, and where it is.
 exception Unsupported of range * string
 
+let commas (l: string seq) = String.Join(", ", l)
+
 let no (at: range) message : 'a = raise (Unsupported(at, message))
 
 let rec strip (t: FSharpType) = if t.IsAbbreviation then strip t.AbbreviatedType else t

@@ -49,7 +49,7 @@ and Hole = { Key: int; From: int; To: int; Pieces: Piece list; Wrap: bool }
 and Kid =
     | Txt of string
     /// Text that stays as it is: what is in <script> and <style>.
-    | Source of string
+    | Bare of string
     | Hole of Hole
     | Child of Node
 
@@ -227,7 +227,7 @@ type Reader(src: Source) =
             Char.IsLower n && not (s[i + 1 .. e - 1].EndsWith ':')
         else
             match last.Kind with
-            | Operand -> if s.IndexOf('\n', last.Stop, i - last.Stop) >= 0 then looks i || at (name (i + 1)) = '\n' || at (name (i + 1)) = '\r' || at (name (i + 1)) = ' ' else last.Stop < i && looks i
+            | Operand -> if s.IndexOf('\n', last.Stop, i - last.Stop) >= 0 then looks i || at (name (i + 1)) = '\n' || at (name (i + 1)) = '\r' || at (name (i + 1)) = ' ' else last.Stop < i && n <> '>' && looks i
             | _ -> true
 
     member r.Element(at0: int) : Node =
@@ -283,7 +283,7 @@ type Reader(src: Source) =
                 if low = "style" && inner.Trim().StartsWith '{' && inner.Trim().EndsWith '}' then
                     let kids, e = r.Kids(tag, at0, i + 1)
                     make kids e
-                else make [ Source inner ] (e + tag.Length + 3)
+                else make [ Bare inner ] (e + tag.Length + 3)
             else
                 let kids, e = r.Kids(tag, at0, i + 1)
                 make kids e
@@ -372,7 +372,7 @@ let rec cut (pieces: Piece list) (a: int) (b: int) : Piece list =
     match inside with
     | Some n ->
         // In a hole of that element, or of one in it
-        let holes = seq { for m in nodes n do (for x in m.Attrs do match x.Value with Expr h -> yield h | _ -> ()); (for k in m.Kids do match k with Hole h -> yield h | _ -> ()) }
+        let holes = nodes n |> Seq.collect (fun m -> Seq.append (m.Attrs |> Seq.choose (fun x -> match x.Value with Expr h -> Some h | _ -> None)) (m.Kids |> Seq.choose (function Hole h -> Some h | _ -> None)))
         match holes |> Seq.filter (fun h -> h.From <= a && b <= h.To) |> Seq.sortBy (fun h -> h.To - h.From) |> Seq.tryHead with
         | Some h -> cut h.Pieces a b
         | None ->

@@ -145,6 +145,8 @@ let read (checker: FSharpChecker) (options: FSharpParsingOptions) (root: string)
             | SynPat.Wild _ -> [ { Name = "_"; Type = ty; Optional = false } ]
             | _ -> [ { Name = "_"; Type = ty; Optional = false } ]
         one "" p
+    // (markup was `null` for F#: its real end is further on)
+    let whole pos = pieces |> List.tryPick (function Markup n when n.At < pos && pos <= n.End -> Some n.End | _ -> None) |> Option.defaultValue pos
     let binding (SynBinding(accessibility = access; attributes = attrs; xmlDoc = doc; headPat = head; returnInfo = ret; expr = e; range = r)) =
         let add (id: Ident) (groups: SynPat list) access2 =
             let e = match e with SynExpr.Typed(expr = x) when ret.IsSome -> x | x -> x
@@ -152,7 +154,7 @@ let read (checker: FSharpChecker) (options: FSharpParsingOptions) (root: string)
             let body = offset e.Range.Start
             let attributes = attributesOf offset attrs
             functions.Add
-                { Name = id.idText; At = (attributes |> List.map _.Pos |> List.fold min (offset r.Start)); NamePos = offset id.idRange.Start; Body = body; End = offset e.Range.End
+                { Name = id.idText; At = (attributes |> List.map _.Pos |> List.fold min (offset r.Start)); NamePos = offset id.idRange.Start; Body = body; End = whole (offset e.Range.End)
                   Groups = groups |> List.map param; Returns = returns; Attributes = attributes
                   Doc = (doc.ToXmlDoc(false, None).UnprocessedLines |> Array.map (fun l -> l.Trim()) |> Array.filter ((<>) "") |> String.concat " ")
                   Private = (match access, access2 with Some(SynAccess.Private _), _ | _, Some(SynAccess.Private _) -> true | _ -> false) }
@@ -171,7 +173,7 @@ let read (checker: FSharpChecker) (options: FSharpParsingOptions) (root: string)
             for d in decls do
                 match d with
                 | SynModuleDecl.Let(bindings = l) -> List.iter binding l
-                | SynModuleDecl.Types(l, _) -> for SynTypeDefn(typeInfo = SynComponentInfo(longId = id)) in l do types.Add (List.last id).idText
+                | SynModuleDecl.Types(l, _) -> for SynTypeDefn(typeInfo = info) in l do types.Add (List.last info.LongIdent).idText
                 | _ -> ()
     | _ -> ()
     let functions = List.ofSeq functions
@@ -187,7 +189,7 @@ let read (checker: FSharpChecker) (options: FSharpParsingOptions) (root: string)
                 let n = if mut then i + 2 else i + 1
                 let mutable j = n + 1
                 while j < tokens.Count && j < n + 12 && word tokens[j] <> "=" && word tokens[j] <> "let" do j <- j + 1
-                if j + 1 < tokens.Count && word tokens[j] = "=" && Char.IsLetter(word tokens[n]).[0] then
+                if j + 1 < tokens.Count && word tokens[j] = "=" && Char.IsLetter((word tokens[n])[0]) then
                     let w = word tokens[j + 1]
                     if w = "state" || w = "context" || w = "live" then
                         if mut then fail src tokens[i + 1].Start $"State needs no mutable: let {word tokens[n]} = {w} ..., and a handler changes it with {word tokens[n]} <- ..."
@@ -524,7 +526,7 @@ type Emitter(u: Unit1, index: Index, plan: Plan option) =
     member private e.Kid(k: Kid, c: int, h: string) =
         match k with
         | Txt t -> (out.Line c; out.Raw $"{h}.Txt {literal t}")
-        | Source t -> (out.Line c; out.Raw $"{h}.Source {literal t}")
+        | Bare t -> (out.Line c; out.Raw $"{h}.Source {literal t}")
         | Child n -> e.Node(n, c, h)
         | Hole x ->
             let put () =
@@ -579,7 +581,7 @@ type Emitter(u: Unit1, index: Index, plan: Plan option) =
                     | Alone -> out.Raw(if p.Optional then "(Some true)" else "true")
                     | Words w ->
                         let t = p.Type.Replace(" option", "").Trim()
-                        if List.contains t [ "int"; "int64"; "float"; "decimal"; "bool" ] then fail src a.Pos $"{p.Name} of <{f.Name}> is {t}, not text: write {p.Name}={{{(if w = "" then "0" else w)}}}"
+                        if List.contains t [ "int"; "int64"; "float"; "decimal"; "bool" ] then fail src a.Pos ($"{p.Name} of <{f.Name}> is {t}, not text: write {p.Name}=" + "{" + (if w = "" then "0" else w) + "}")
                         out.Raw(if p.Optional then $"(Some {literal w})" else literal w)
                     | Expr x -> e.Hole(x, c + 6, (if p.Optional then "(LynMarkup.opt " else ""), (if p.Optional then ")" else ""))
                 | _ when p.Name = "children" ->

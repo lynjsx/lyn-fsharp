@@ -1,0 +1,15 @@
+#!/usr/bin/env sh
+# Lyn F#'s command. It needs the .NET SDK (11.0): F#'s compiler is the SDK's.
+set -eu
+SELF="$0"
+while [ -h "$SELF" ]; do
+  LINK="$(readlink "$SELF")"
+  case "$LINK" in /*) SELF="$LINK" ;; *) SELF="$(dirname -- "$SELF")/$LINK" ;; esac
+done
+HOME_DIR="$(CDPATH= cd -- "$(dirname -- "$SELF")/.." && pwd)"
+if [ ! -f "$HOME_DIR/build/lynfs/lynfs.dll" ]; then
+  echo "Lyn F# isn't built yet: run make in $HOME_DIR" >&2
+  exit 1
+fi
+export LYNFS_HOME="$HOME_DIR"
+exec dotnet "$HOME_DIR/build/lynfs/lynfs.dll" "$@"

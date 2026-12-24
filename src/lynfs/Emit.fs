@@ -328,7 +328,7 @@ type Part(script: Script) =
         // What only a statement can do, in the middle of an expression
         let f = Frame env.Frame.MayWait
         let body = x.Block(e, { env with Frame = f }, Return)
-        let temps = if f.Temps.Count = 0 then "" else $"let {String.Join(", ", f.Temps)}; "
+        let temps = if f.Temps.Count = 0 then "" else $"let {(commas f.Temps)}; "
         if f.Waits then (env.Frame.Waits <- true; $"(await (async () => {{ {temps}{body} }})())") else $"(() => {{ {temps}{body} }})()"
 
     /// The condition of an if: with && and || as F# has them.
@@ -336,7 +336,7 @@ type Part(script: Script) =
         match e with
         | Const(o, t) -> x.Constant(o, t, e.Range)
         | Value v -> x.Variable(v, e, env)
-        | MarkupOf(_, body) -> (let l = x.Markup(body, env) in if l.Length = 1 then l.Head else "[" + String.Join(", ", l) + "]")
+        | MarkupOf(_, body) -> (let l = x.Markup(body, env) in if l.Length = 1 then l.Head else "[" + (commas l) + "]")
         | IfThenElse(a, b, Const((:? bool as f), _)) when not f && kind b.Type = 'B' -> $"({x.Ex(a, env)} && {x.Ex(b, fst (x.Sides(a, env)))})"
         | IfThenElse(a, Const((:? bool as t), _), b) when t && kind b.Type = 'B' -> $"({x.Ex(a, env)} || {x.Ex(b, snd (x.Sides(a, env)))})"
         | IfThenElse(a, b, c) ->
@@ -413,7 +413,7 @@ type Part(script: Script) =
                     | Some(n, "") -> n
                     | Some(n, front) ->
                         let ps = x.Arity v.FullType |> fun n -> List.init n (fun i -> $"a{i}")
-                        let list = String.Join(", ", ps)
+                        let list = (commas ps)
                         let waits = script.Asyncs.Contains(idOf v)
                         $"(({list}) => {n}({front}{list}))"
                     | None -> no e.Range $"{v.DisplayName} is a function of the server's. Mark it [<Shared>] if the browser may run it too (then everybody can read its code)"
@@ -480,22 +480,22 @@ type Part(script: Script) =
             let code = x.Ex(body, { env' with Outer = ValueNone })
             if given = 0 && front = "" then code, f
             else
-                let all = String.Join(", ", ps @ more)
-                let call = $"({code})({String.Join(", ", more)})"
+                let all = (commas (ps @ more))
+                let call = $"({code})({(commas more)})"
                 (if front = "" then $"({all}) => {call}" else $"({all}) => {{ {front}return {call}; }}"), f
         else
-            let list = String.Join(", ", ps)
+            let list = (commas ps)
             $"({list}) => {x.Body(body, env', f, front)}", f
 
     member x.Body(body: FSharpExpr, env: Env, f: Frame, front: string) : string =
         let long = front <> "" || (match body with Let _ | LetRec _ | Sequential _ | DecisionTree _ | WhileLoop _ | FastIntegerForLoop _ | TryWith _ | TryFinally _ -> true | IfThenElse _ -> kind body.Type = 'U' | _ -> false)
         if long && not (match body with Let((v, _, _), Call _) when v.LogicalName = "interpHole" -> true | _ -> false) then
             let code = x.Block(body, env, Return)
-            let temps = if f.Temps.Count = 0 then "" else $"let {String.Join(", ", f.Temps)}; "
+            let temps = if f.Temps.Count = 0 then "" else $"let {(commas f.Temps)}; "
             $"{{ {temps}{front}{code} }}"
         else
             let code = x.Ex(body, env)
-            if f.Temps.Count > 0 then $"{{ let {String.Join(", ", f.Temps)}; return {code}; }}" else wrap code
+            if f.Temps.Count > 0 then $"{{ let {(commas f.Temps)}; return {code}; }}" else wrap code
 
     member private x.Apply(f: FSharpExpr, args: FSharpExpr list, e: FSharpExpr, env: Env) : string =
         let rec format f = match f with Let((_, init, _), _) -> format init | Call(None, m, _, _, [ a ]) when m.LogicalName = "sprintf" || m.LogicalName = "failwithf" || m.LogicalName = "printfn" || m.LogicalName = "printf" -> Some(m.LogicalName, a) | Application(g, _, []) -> format g | _ -> None
@@ -516,9 +516,9 @@ type Part(script: Script) =
                         let missing = x.Arity v.FullType - args.Length
                         if missing > 0 then
                             let more = List.init missing (fun i -> $"b{i}")
-                            $"(({String.Join(", ", more)}) => {n}({front}{String.Join(", ", l @ more)}))"
+                            $"(({(commas more)}) => {n}({front}{(commas (l @ more))}))"
                         else
-                            let list = String.Join(", ", l)
+                            let list = (commas l)
                             let list = if list = "" then front.TrimEnd(' ', ',') else front + list
                             let call = $"{n}({list})"
                             if script.Asyncs.Contains(idOf v) then x.Wait(call, v.DisplayName, e.Range, env) else call
@@ -533,14 +533,14 @@ type Part(script: Script) =
                         if env.Frame.MayWait then env.Frame.Waits <- true
                         let more = l |> List.map (fun a -> ", " + a) |> String.concat ""
                         (if env.Frame.MayWait then "(await " else "(") + $"{n}?.(s, p{more}))"
-                    else $"""{n}({String.Join(", ", l)})"""
+                    else $"""{n}({(commas l)})"""
                 | Lambda _ | Let _ ->
                     // (fun x -> ...) a: the names stand for the arguments
                     x.Inline(f, args, e, env)
                 | _ ->
                     let code = x.Ex(f, env)
                     let l = args |> List.filter (isUnit >> not) |> List.map (fun a -> x.Ex(a, env))
-                    let call = $"""{(if simple.IsMatch code then code else $"({code})")}({String.Join(", ", l)})"""
+                    let call = $"""{(if simple.IsMatch code then code else $"({code})")}({(commas l)})"""
                     if (match f with Value v -> script.Asyncs.Contains(idOf v) | _ -> false) then x.Wait(call, "This function", e.Range, env) else call
 
     /// Puts arguments into a lambda, as for `xs |> List.map f`.
@@ -680,13 +680,13 @@ type Part(script: Script) =
             | Some(Value v) when (x.Asked v).IsSome ->
                 let name, i = (x.Asked v).Value
                 match m.DisplayNameCore with
-                | "data" -> $"__fs.typed(s[{js (name + ".data")}], {shape e.Range 0 (Types.args e.Type).Head})"
+                | "data" -> $"""__fs.typed(s[{js (name + ".data")}], {shape e.Range 0 (Types.args e.Type).Head})"""
                 | "run" | "send" ->
                     if not env.Handler then no e.Range $"{name}.{m.DisplayNameCore} belongs in a handler: here the page is being drawn"
                     (match args with
                      | [ a ] -> (script.Whole a.Type; $"s.__call({i}, __fs.outgoing({ex a}))")
                      | _ -> $"s.__call({i})")
-                | n -> $"s[{js (name + "." + n)}]"
+                | n -> $"""s[{js (name + "." + n)}]"""
             | _ -> no e.Range "What call gives is used where it has its name: weather.data, weather.loading, weather.run()"
         elif full.StartsWith "Lyn.Functions." && not (Table.find (keyOf m)).IsSome then
             match m.LogicalName, args with
@@ -710,7 +710,7 @@ type Part(script: Script) =
             elif m.IsActivePattern then no e.Range "Active patterns of the app's run on the server only"
             else
                 match x.Function(m, e.Range, env) with
-                | Some(n, front) -> if kind m.FullType <> 'F' then n else $"""{n}({front}{String.Join(", ", args |> List.map ex)})"""
+                | Some(n, front) -> if kind m.FullType <> 'F' then n else $"""{n}({front}{(commas (args |> List.map ex))})"""
                 | None ->
                     let word = if kind m.FullType = 'F' then "a function" else "a value"
                     no e.Range (if env.Handler && kind m.FullType = 'F' then $"{m.DisplayName} is a function of the server's. Mark it [<Rpc>] with [<Public>], [<Auth>] or [<Permission \"...\">] if the browser may call it, or [<Shared>] if it may run it itself (then everybody can read its code)"
@@ -779,7 +779,7 @@ type Part(script: Script) =
                 if l |> List.exists (fun a -> kind a.Type <> 'S') then no e.Range "String.Concat takes texts here"
                 "(" + String.Join(" + ", l |> List.map (fun a -> x.Text(a, env))) + ")"
             | "System.String", "Join", [ sep; l ] when kind sep.Type = 'S' && (let i = Types.args l.Type in i.IsEmpty |> not && kind i.Head = 'S') -> $"{ex l}.join({ex sep})"
-            | "System.String", ("Trim" | "TrimStart" | "TrimEnd"), s :: rest -> $"""__fs.{(match m.LogicalName with "Trim" -> "trim" | "TrimStart" -> "trimStart" | _ -> "trimEnd")}({String.Join(", ", ex s :: (rest |> List.map ex))})"""
+            | "System.String", ("Trim" | "TrimStart" | "TrimEnd"), s :: rest -> $"""__fs.{(match m.LogicalName with "Trim" -> "trim" | "TrimStart" -> "trimStart" | _ -> "trimEnd")}({(commas (ex s :: (rest |> List.map ex)))})"""
             | "System.String", ("StartsWith" | "EndsWith" | "Contains" | "IndexOf" | "Equals"), [ s; a; Const(c, t) ] when nameOf t = "System.StringComparison" ->
                 let c = Convert.ToInt32 c
                 let f y = if c % 2 = 1 then $"__fs.upper({ex y})" else ex y
@@ -802,7 +802,7 @@ type Part(script: Script) =
                 match Table.find key with
                 | Some t ->
                     if Table.handlerOnly key && not env.Handler then no e.Range $"{key} belongs in a handler: here the page is being drawn"
-                    let write a = if kind a.Type = 'F' && key = "Browser.after" then (let c, f = x.Lambda(a, { env with Handler = true }, true) in if f.Waits then "async " + c else c) else ex a
+                    let write (a: FSharpExpr) = if kind a.Type = 'F' && key = "Browser.after" then (let c, f = x.Lambda(a, { env with Handler = true }, true) in if f.Waits then "async " + c else c) else ex a
                     let codes = all |> List.map write
                     if key.StartsWith "Set." || key.StartsWith "Map." || key.EndsWith ".contains" || key.Contains ".distinct" || key.Contains ".groupBy" || key.Contains ".countBy" || key.Contains ".except" || key.EndsWith ".sort" || key.EndsWith ".max" || key.EndsWith ".min" then
                         for a in all do
@@ -825,7 +825,7 @@ type Part(script: Script) =
         script.Modules.Add "server" |> ignore
         script.Calls.Add n |> ignore
         let l = args |> List.map (fun a -> x.Ex(a, env))
-        x.Wait($"""__lyn.callServer({js n}, [{String.Join(", ", l)}])""", n, e.Range, env)
+        x.Wait($"""__lyn.callServer({js n}, [{(commas l)}])""", n, e.Range, env)
 
     // ----- match
 
@@ -948,7 +948,7 @@ type Part(script: Script) =
                 let text = match p with Const(t, _) -> literal (string t) | _ -> no p.Range "Here permission needs its name written out"
                 let v = x.TakeText($"may {text}", $"(LynMarkup.may {text})", env, p.Range)
                 let l = x.Markup(inner, { env with Guards = env.Guards @ [ Scope(When(Said $"LynMarkup.may {text}")) ] })
-                kids().Add $"""({v} ? [{String.Join(", ", l)}] : null)"""
+                kids().Add $"""({v} ? [{(commas l)}] : null)"""
             | Writes("Tag", _, [ n ]) -> stack.Push((str n, List(), List()))
             | Writes("Attr", _, [ n; v ]) -> attribute (str n) (noting (fun () -> x.Attribute(v, env)))
             | Writes("Key", _, [ v ]) -> attribute "key" (noting (fun () -> x.Ex(v, env)))
@@ -957,7 +957,7 @@ type Part(script: Script) =
             | Writes("Open", _, _) -> ()
             | Writes("End", _, _) ->
                 let n, a, k = stack.Pop()
-                let attrs = if a.Count = 0 then "null" else "{ " + String.Join(", ", a) + " }"
+                let attrs = if a.Count = 0 then "null" else "{ " + (commas a) + " }"
                 kids().Add($"__pe.h({js n}, {attrs}" + String.Join("", k |> Seq.map (fun k -> ", " + k)) + ")")
             | Writes(("Txt" | "Source"), _, [ t ]) -> kids().Add(js (str t))
             | Writes("Put", _, [ v ]) -> kids().Add(noting (fun () -> x.Shown(v, env)))
@@ -1002,7 +1002,7 @@ type Part(script: Script) =
         let env = { env with Frame = f; Handler = true; Outer = ValueNone }
         let get = if event = "mount" then "e = __fs.mounted(e); " else ""
         let finish (body: string) =
-            let temps = if f.Temps.Count = 0 then "" else $"let {String.Join(", ", f.Temps)}; "
+            let temps = if f.Temps.Count = 0 then "" else $"let {(commas f.Temps)}; "
             (if f.Waits then "async " else "") + $"(s, p, e) => {{ {get}{temps}{body} }}"
         match h with
         | Lambda(v, body) -> finish (x.Block(body, (if kind v.FullType = 'U' then env else env.With(v, "e", Moves)), Drop))

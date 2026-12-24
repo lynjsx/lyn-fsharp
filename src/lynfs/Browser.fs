@@ -185,7 +185,7 @@ and Facts(job: Job, m: Member) =
 
 let private noEnv frame server = { Frame = frame; Names = Map.empty; Origins = Map.empty; Server = server; Handler = false; Guards = []; Declared = []; Outer = ValueNone }
 
-let private arrow (f: Frame) (code: string) = if f.Temps.Count > 0 then $"{{ let {String.Join(", ", f.Temps)}; return {code}; }}" else wrap code
+let private arrow (f: Frame) (code: string) = if f.Temps.Count > 0 then $"{{ let {(commas f.Temps)}; return {code}; }}" else wrap code
 
 let private contexts (f: Facts) =
     let l = f.Signals.Values |> Seq.filter (fun s -> s.Kind = "context") |> List.ofSeq
@@ -242,13 +242,13 @@ type Base(job: Job, script: Script, home: Checked) =
                         if not (isEvent n) then no a.Range $"A handler that a component gets has a name such as onPress: call {n} of {f.DisplayNameCore} on{string (Char.ToUpperInvariant n[0])}{n[1..]}"
                         props.Add $"""{n}: {x.Handler("prop", a, env)}"""
                     | 'H' ->
-                        let v = match a with MarkupOf(_, b) -> (let l = x.Markup(b, env) in "[" + String.Join(", ", l) + "]") | Call(None, e, _, _, _) when fullName e = "Lyn.LynMarkup.empty" -> "null" | _ -> x.Shown(a, env)
+                        let v = match a with MarkupOf(_, b) -> (let l = x.Markup(b, env) in "[" + (commas l) + "]") | Call(None, e, _, _, _) when fullName e = "Lyn.LynMarkup.empty" -> "null" | _ -> x.Shown(a, env)
                         if n = "children" then children <- v else props.Add $"{n}: {v}"
                     | _ ->
                         let a = match a with Call(None, o, _, _, [ y ]) when fullName o = "Lyn.LynMarkup.opt" -> y | a -> a
                         props.Add $"{n}: {x.Ex(a, env)}"
                 let k = key |> Option.map (fun k -> x.Ex(k, { env with Outer = ValueNone }))
-                let list = if props.Count = 0 then "{}" else "{ " + String.Join(", ", props) + " }"
+                let list = if props.Count = 0 then "{}" else "{ " + (commas props) + " }"
                 $"__pe.c({form}, {list}" + (if children <> "undefined" || k.IsSome then ", " + children else "") + (match k with Some k -> ", " + k | None -> "") + ")"
              | _ -> no call.Range "This component can't be drawn in the browser")
         | _ -> no call.Range "This component can't be drawn in the browser"
@@ -291,7 +291,7 @@ and SharedPart(job: Job, script: Script, home: Checked) =
         let names = ps |> List.map (fun p -> script.Name p.DisplayName)
         let env = List.zip ps names |> List.fold (fun (e: Env) (p, n) -> e.With(p, n, Moves)) (noEnv f false)
         if m.Args.IsEmpty then arrow f (x.Ex(m.Body, env)) |> fun c -> (if f.Temps.Count > 0 then $"(() => {c})()" else c)
-        else $"""({String.Join(", ", names)}) => {x.Body(m.Body, env, f, "")}"""
+        else $"""({(commas names)}) => {x.Body(m.Body, env, f, "")}"""
 
 /// A component as the browser draws it by itself, for markup that follows state.
 and Drawn(job: Job, script: Script, m: Member) =
@@ -332,7 +332,7 @@ and Drawn(job: Job, script: Script, m: Member) =
         let sb = Text.StringBuilder $"{{ name: {js m.V.DisplayNameCore}"
         let ps = List.concat m.Args |> List.filter (fun p -> kind p.FullType <> 'U')
         let optional = ps |> List.filter (fun p -> kind p.FullType = 'O' || kind p.FullType = 'H')
-        if not optional.IsEmpty then sb.Append(", d: () => ({ " + String.Join(", ", optional |> List.map (fun p -> p.DisplayName + ": null")) + " })") |> ignore
+        if not optional.IsEmpty then sb.Append(", d: () => ({ " + (commas (optional |> List.map (fun p -> p.DisplayName + ": null"))) + " })") |> ignore
         /// The names in front of the markup; `state` says what to do with a signal.
         let rec top (e: FSharpExpr) (env: Env) (code: Text.StringBuilder) (init: bool) (left: int ref) : FSharpExpr * Env =
             match e with
@@ -386,13 +386,13 @@ and Drawn(job: Job, script: Script, m: Member) =
             with Unsupported _ as u ->
                 failed[idOf v] <- u
                 env
-        let temps (f: Frame) = if f.Temps.Count > 0 then $" let {String.Join(", ", f.Temps)};" else ""
+        let temps (f: Frame) = if f.Temps.Count > 0 then $" let {(commas f.Temps)};" else ""
         if facts.Signals.Count > 0 then
             let f = Frame false
             let code = Text.StringBuilder()
             let _, env = top m.Body (noEnv f false) code true (ref facts.Signals.Count)
             let values = facts.Signals |> Seq.map (fun kv -> $"{kv.Value.Name}: {env.Names[kv.Key]}")
-            sb.Append($""", init: (p) => {{{temps f}{code} return {{ {String.Join(", ", values)} }}; }}""") |> ignore
+            sb.Append($""", init: (p) => {{{temps f}{code} return {{ {(commas values)} }}; }}""") |> ignore
             match contexts facts with
             | Some c -> (sb.Append(", context: " + c) |> ignore; script.Modules.Add "context" |> ignore)
             | None -> ()
@@ -747,7 +747,7 @@ type Island(job: Job, m: Member, plan: Plan) =
             attempt x (fun () ->
                 x.Script.Modules.Add "call" |> ignore
                 let part a = "(s, p) => " + x.Arrow(fun env -> x.Ex(a, env))
-                let vars = [ "data"; "status"; "error"; "loading"; "progress"; "errorData"; "code" ] |> List.map (fun n -> $"{n}: {js (s.Name + "." + n)}") |> String.concat ", "
+                let vars = [ "data"; "status"; "error"; "loading"; "progress"; "errorData"; "code" ] |> List.map (fun n -> n + ": " + js (s.Name + "." + n)) |> String.concat ", "
                 match s.Args with
                 | [ url ] -> calls.Add $"{{ vars: {{ {vars} }}, url: {part url}, lazy: false }}"
                 | [ verb; url ] -> calls.Add $"{{ vars: {{ {vars} }}, url: {part url}, method: {part verb}, lazy: true }}"
@@ -800,12 +800,12 @@ type Island(job: Job, m: Member, plan: Plan) =
                     script.Modules.Add "blocks" |> ignore
                     let f = Frame false
                     let code = x.Block(root, x.Env f, Return)
-                    let temps = if f.Temps.Count = 0 then "" else $"let {String.Join(", ", f.Temps)}; "
+                    let temps = if f.Temps.Count = 0 then "" else $"let {(commas f.Temps)}; "
                     blocks.Add $"\"{whole.Value}\": (s, p) => {{ {temps}{code} }}")
             | None -> x.Effect root
             let defs = List<string>()
             attempt x (fun () -> match contexts facts with Some c -> defs.Add("context: " + c) | None -> ())
-            let list name (l: List<string>) a b = if l.Count > 0 then defs.Add($"{name}: {a} " + String.Join(", ", l) + $" {b}")
+            let list name (l: List<string>) a b = if l.Count > 0 then defs.Add($"{name}: {a} " + (commas l) + $" {b}")
             list "events" events "[" "]"
             list "texts" texts "{" "}"
             list "attrs" attrs "[" "]"
@@ -813,7 +813,7 @@ type Island(job: Job, m: Member, plan: Plan) =
             list "calls" calls "[" "]"
             list "page" page "[" "]"
             let name = m.V.DisplayNameCore
-            let code = $"""__lyn.register({js name}, {{ {String.Join(", ", defs)} }});"""
+            let code = $"""__lyn.register({js name}, {{ {(commas defs)} }});"""
             let code = if script.Parts.Count > 0 then "(() => { " + String.Join("\n", script.Parts) + "\n" + code + " })();" else code
             if code.Contains "__fs." then
                 script.Modules.Add "fsharp" |> ignore
