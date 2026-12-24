@@ -660,7 +660,15 @@ type Emitter(u: Unit1, index: Index, plan: Plan option) =
                 c <- c + 2
             out.Line c
             out.Raw $"lyn__.Cap({literal key}, "
-            (match value with Choice1Of2 t -> out.Raw t | Choice2Of2 r -> e.Range(r, c + 2))
+            (match value with
+             | Choice1Of2 t -> out.Raw t
+             | Choice2Of2(a, b) when b < 0 ->
+                // (its brackets were the compiler's)
+                out.Raw "["
+                e.Block(u.Pieces, a, -b, c + 3)
+                out.Line(c + 2)
+                out.Raw "]"
+             | Choice2Of2 r -> e.Range(r, c + 2))
             out.Raw ")"
             // (what no clause takes; F# only warns about it)
             out.Raw "))"

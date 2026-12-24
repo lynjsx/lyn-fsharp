@@ -56,6 +56,9 @@ let (|PermissionOf|_|) e =
     | IfThenElse(Writes("Allowed", id, [ p ]), body, _) -> Some(id, p, body)
     | _ -> None
 
+/// for, if and yield in a list are calls of Seq's functions that nobody wrote.
+let rec isInner e = match e with Coerce(_, y) -> isInner y | Call(None, m, _, _, _) -> (let n = keyOf m in n.StartsWith "Seq." || n = "Operators.seq") | _ -> false
+
 let str e = match e with Const(s, _) -> string s | _ -> ""
 
 let rec visit (f: FSharpExpr -> bool) (e: FSharpExpr) =
@@ -248,7 +251,7 @@ type Part(script: Script) =
             let taken = if env.Server && kind e.Type <> 'F' && not (x.Moving(e, env)) then x.Taken(e, env) else None
             match taken with
             | Some t -> t
-            | None -> x.Write(e, { env with Outer = ValueSome e.Range })
+            | None -> x.Write(e, if isInner e then env else { env with Outer = ValueSome e.Range })
 
     /// A value that only the server's things decide. In a handler only what has a name goes along: the rest runs there.
     member private x.Taken(e: FSharpExpr, env: Env) : string option =
@@ -267,6 +270,8 @@ type Part(script: Script) =
             | NewUnionCase(_, _, l) | NewTuple(_, l) | NewRecord(_, l) | NewArray(_, l) -> List.forall literal l
             | MarkupOf _ -> true
             | Lambda _ -> true
+            // (1 .. n is no expression of its own in the text)
+            | Call(None, m, _, _, _) when m.LogicalName = "op_Range" || m.LogicalName = "op_RangeStep" -> true
             | _ -> false
         if literal e then None
         elif env.Handler && not (path e) then None
@@ -306,8 +311,8 @@ type Part(script: Script) =
         else
             let origin = x.OriginOf(v, init, env)
             let code = x.Ex(init, env)
-            let env' = if origin = Hazy || origin = Loops then x.Bound(v, init, env) else env
-            let origin = match x.Declared(v, env') with Some o -> o | None -> origin
+            let env' = if not v.IsMutable && (origin = Hazy || origin = Loops) then x.Bound(v, init, env) else env
+            let origin = match x.Declared(v, env') with Some o when not v.IsMutable -> o | _ -> origin
             if statement || v.IsMutable then
                 if simple.IsMatch code && not v.IsMutable && not (code.StartsWith "s." && env.Handler) then "", env'.With(v, code, origin)
                 else
@@ -728,6 +733,7 @@ type Part(script: Script) =
                 x.Math((match m.LogicalName with "op_Addition" -> "+" | "op_Subtraction" -> "-" | "op_Multiply" -> "*" | "op_Division" -> "/" | _ -> "%"), a, b, e, env)
             | "Microsoft.FSharp.Core.Operators", "op_UnaryNegation", [ a ] -> (match k with 'I' -> $"(-{ex a} | 0)" | 'J' -> $"__fs.ln(\"-\", 0, {ex a})" | 'M' -> $"__fs.mneg({ex a})" | _ -> $"(-{ex a})")
             | "Microsoft.FSharp.Core.Operators", "op_UnaryPlus", [ a ] -> ex a
+            | "Microsoft.FSharp.Core.Operators", "op_LogicalNot", [ a ] when k = 'I' -> $"(~{ex a})"
             | "Microsoft.FSharp.Core.Operators", ("op_BitwiseAnd" | "op_BitwiseOr" | "op_ExclusiveOr" | "op_LeftShift" | "op_RightShift"), [ a; b ] when k = 'I' ->
                 let op = match m.LogicalName with "op_BitwiseAnd" -> "&" | "op_BitwiseOr" -> "|" | "op_ExclusiveOr" -> "^" | "op_LeftShift" -> "<<" | _ -> ">>"
                 $"({ex a} {op} {ex b})"
@@ -786,7 +792,7 @@ type Part(script: Script) =
                 (match m.LogicalName with
                  | "Equals" -> $"({f s} === {f a})"
                  | n -> $"""{f s}.{(match n with "StartsWith" -> "startsWith" | "EndsWith" -> "endsWith" | "Contains" -> "includes" | _ -> "indexOf")}({f a})""")
-            | ("System.Int32" | "System.Int64" | "System.Double" | "System.Decimal"), "ToString", [ a ] -> x.TextOf(ex a, a.Type, e.Range)
+            | ("System.Object" | "System.Int32" | "System.Int64" | "System.Double" | "System.Decimal" | "System.Char" | "System.String"), "ToString", [ a ] when "IJDMSCE".IndexOf(kind a.Type) >= 0 -> x.TextOf(ex a, a.Type, e.Range)
             | ("System.Int32" | "System.Int64" | "System.Double" | "System.Decimal"), "ToString", Const _ :: _ -> no e.Range "Write the number as text"
             | ("System.Int32" | "System.Int64" | "System.Double" | "System.Decimal"), "ToString", a :: f :: _ when kind f.Type = 'S' -> $"__fs.format({ex a}, {ex f}, {js (string (kind a.Type))})"
             | ("System.Int32" | "System.Int64" | "System.Double" | "System.Decimal"), ("Parse" | "TryParse"), s :: rest when kind s.Type = 'S' ->

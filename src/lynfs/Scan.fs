@@ -141,6 +141,7 @@ type Reader(src: Source) =
         let mutable ifs = 0
         let mutable elses = 0
         let mutable first = ""
+        let mutable margin = -1
         let push kind a b =
             last <- { Kind = kind; Start = a; Stop = b }
             tokens.Add last
@@ -177,7 +178,12 @@ type Reader(src: Source) =
                 if at j = '!' && (let w = s.Substring(i, j - i) in w = "let" || w = "do" || w = "return" || w = "yield" || w = "use" || w = "match" || w = "while" || w = "and") then j <- j + 1
                 let w = s.Substring(i, j - i)
                 if open'.Count = 0 then
-                    if first = "" then first <- w
+                    // `let x = ...` and then `for` or `if` below it: the last line that begins where the first one did decides
+                    if first = "" then (first <- w; margin <- src.Column i)
+                    elif src.Column i = margin && s.Substring(s.LastIndexOf('\n', i) + 1, i - s.LastIndexOf('\n', i) - 1).Trim() = "" then
+                        first <- w
+                        ifs <- 0
+                        elses <- 0
                     if w = "if" then ifs <- ifs + 1
                     elif w = "else" then elses <- elses + 1
                 push (if keywords.Contains(w.TrimEnd '!') then Word else Operand) i j

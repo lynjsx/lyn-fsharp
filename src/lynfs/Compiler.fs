@@ -68,6 +68,7 @@ let private friendly (u: Unit1) (all: Unit1 list) (d: FSharpDiagnostic) (pos: in
             | Some v -> $"{n} is in {Path.GetFileName v.File}: write {v.Module}.{n}, or open {v.Module} at the top of this file"
             | None -> m
     | 58 -> "The indentation is off here: this line has to begin further to the right, or exactly below the one that it belongs to"
+    | 10 when m.StartsWith "Unexpected symbol ')'" && (u.Src.Text.Length <= pos || u.Src.Text[pos] <> ')') -> "The code in these braces isn't complete: something is missing at its end"
     | 1 when m.Contains "LynHandler" || m.Contains "LynProbe" -> m
     | 27 -> m.Replace("Consider using the mutable keyword", "In a component, let x = state ... makes a value that handlers may change; in other code it takes the mutable keyword")
     | _ -> m
@@ -115,6 +116,12 @@ type HostCompiler() =
             | FSharpImplementationFileDeclaration.MemberOrFunctionOrValue(v, args, body) when not v.IsCompilerGenerated ->
                 into[fullName v] <- { V = v; Args = args; Body = body; In = c }
             | _ -> ()
+
+    /// The class that the file's module became.
+    let rec moduleClass (list: FSharpImplementationFileDeclaration list) =
+        list |> List.tryPick (function
+            | FSharpImplementationFileDeclaration.Entity(e, inner) -> if e.IsFSharpModule then Some(entityName e) elif e.IsNamespace then moduleClass inner else None
+            | _ -> None)
 
     let attribute (a: FSharpAttribute) =
         let named = dict [ for _, n, _, v in a.NamedArguments -> n, v ]
@@ -301,13 +308,20 @@ type HostCompiler() =
                   LoadTime = DateTime.UnixEpoch; UnresolvedReferences = None; OriginalLoadReferences = []; Stamp = None }
             let result = checker.Value.ParseAndCheckProject options |> Async.RunSynchronously
             let byPath = dict [ for u, o, p in written -> p, (u, o) ]
-            for d in result.Diagnostics do
-                if d.Severity.IsError then
+            // What follows from a line that F# couldn't read says nothing: only the first such place in a file counts
+            let syntax (d: FSharpDiagnostic) = List.contains d.ErrorNumber [ 10; 58; 583; 584; 3524; 3118; 3100; 3156; 514; 604; 588 ]
+            let found = result.Diagnostics |> Array.filter _.Severity.IsError
+            let found =
+                if found |> Array.exists syntax then found |> Array.filter syntax |> Array.sortBy (fun d -> d.Range.FileName, d.Range.StartLine, d.Range.StartColumn) |> Array.distinctBy _.Range.FileName
+                else found
+            for d in found do
+                    begin
                     match byPath.TryGetValue d.Range.FileName with
                     | true, (u, o) ->
                         let pos = o.Source(d.Range.StartLine, d.Range.StartColumn)
                         errors.Add(u.Src.Error(pos, friendly u units d pos))
                     | _ -> errors.Add(LynErrors.CompileError(words d.Message))
+                    end
             raiseAll errors
             // Then what the browser gets
             let members' = Dictionary<string, Member>()
@@ -323,7 +337,7 @@ type HostCompiler() =
                     members c members' i.Declarations
                     c, i)
             let out = List<Made>()
-            for c, _ in checkedFiles do
+            for c, i in checkedFiles do
                 let u = c.Unit
                 let own = members'.Values |> Seq.filter (fun m -> obj.ReferenceEquals(m.In, c)) |> List.ofSeq
                 let functionOf (m: Member) = u.Functions |> List.tryFind (fun f -> f.Name = m.V.DisplayNameCore)
@@ -371,7 +385,7 @@ type HostCompiler() =
                 if errors.Count = 0 then
                     let e = Emitter(u, index, Some plan)
                     e.File()
-                    let cls = match own |> List.tryPick (fun m -> m.V.DeclaringEntity) with Some d -> entityName d | None -> u.Module
+                    let cls = moduleClass i.Declarations |> Option.defaultValue u.Module
                     out.Add
                         { Unit = u; Written = e.Out.Text
                           File = FileCompiler.CompiledFile(File = u.File, FullClassName = cls, Hash = FileCompiler.Sha1Hex u.Src.Text,

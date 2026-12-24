@@ -170,7 +170,7 @@ FSharpMap`2.Add = __fs.mput(#0, #1, #2, #o1)
 FSharpMap`2.Remove = #0.filter((x) => !__fs.eq(x[0], #1))
 KeyValuePair`2.Key = #0[0]
 KeyValuePair`2.Value = #0[1]
-Operators.KeyValuePattern = #0
+KeyValuePattern = #0
 
 Set.empty = []
 Set.isEmpty = (#0.length === 0)

@@ -69,6 +69,9 @@ type Checked =
             let bare (t: string) = String.filter (Char.IsWhiteSpace >> not) t
             if written.Contains "LynMarkup." || bare written = bare (c.Unit.Src.Text.Substring(a, b - a)) then Some(a, b) else None
 
+    /// Whether the compiler put brackets around what is there: {for x in list -> ...} is a list.
+    member c.Wrapped(r: range, a: int) = c.Lines[r.StartLine - 1][r.StartColumn] = '[' && c.Unit.Src.Text[a] <> '['
+
 type Member = { V: FSharpMemberOrFunctionOrValue; Args: FSharpMemberOrFunctionOrValue list list; Body: FSharpExpr; In: Checked }
 
 type Signal = { Name: string; Kind: string; Init: FSharpExpr; Args: FSharpExpr list }
@@ -441,6 +444,16 @@ type Island(job: Job, m: Member, plan: Plan) =
         | Unsupported(r, why) -> job.Errors.Add(home.Error(r, why))
         | :? LynErrors.CompileError as e -> job.Errors.Add e
 
+    /// Whether something in e is the server's: a value from there, or a function that the browser doesn't have.
+    let needsServer (e: FSharpExpr) (env: Env) =
+        let own = HashSet<string>()
+        exists (function
+            | Lambda(v, _) | Let((v, _, _), _) -> own.Add(idOf v) |> ignore; false
+            | DecisionTree(_, targets) -> (for l, _ in targets do for v in l do own.Add(idOf v) |> ignore); false
+            | Value v -> not (env.Names.ContainsKey(idOf v) || own.Contains(idOf v))
+            | Call(_, m, _, _, _) -> isOwn m && not (hasAttribute "Shared" m)
+            | _ -> false) e
+
     let guards (env: Env) (at: range) =
         [ for g in env.Guards do
             match g with
@@ -476,6 +489,7 @@ type Island(job: Job, m: Member, plan: Plan) =
 
     override x.Take(e, env) =
         if not (carried 0 e.Type) || kind e.Type = 'U' then None
+        elif env.Guards |> List.exists (function Unclear _ -> true | _ -> false) && not (needsServer e env) then None
         else
             // A name that means something else further down would mean that here
             visit (fun y -> (match y with
@@ -492,6 +506,10 @@ type Island(job: Job, m: Member, plan: Plan) =
             let ranged = match e with DecisionTree _ -> None | Let _ | Sequential _ | LetRec _ -> None | _ when ok -> home.Range e.Range | _ -> None
             match ranged with
             | None -> None
+            | Some(a, b) when isInner e && not (home.Wrapped(e.Range, a)) && (let t = home.Unit.Src.Text.Substring(a, b - a) in not (t.Contains "Seq." || t.StartsWith "seq")) -> None
+            | Some(a, b) when home.Wrapped(e.Range, a) ->
+                let k = take x "" (Choice2Of2(a, -b)) env e.Range "k"
+                Some(if kind e.Type = 'H' then $"__fs.node(p.{k})" else $"p.{k}")
             | Some r ->
                 let text = home.Unit.Src.Text.Substring(fst r, snd r - fst r)
                 let name = (chain e |> Option.defaultValue "k").Split '`' |> String.concat ""
