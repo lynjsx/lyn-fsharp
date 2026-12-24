@@ -198,7 +198,7 @@ export async function open(s, url, { jar = {}, wait = true } = {}) {
       e.dispatchEvent(new window.Event('change', { bubbles: true }));
       await p.idle();
     },
-    async submit(q) { document.querySelector(q).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await p.idle(); },
+    async submit(q) { (typeof q === 'string' ? document.querySelector(q) : q).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await p.idle(); },
     async until(f, what) { for (const since = Date.now(); Date.now() - since < 10000;) { if (f()) return; await sleep(5); } throw new Error(`never came true: ${what || f}`); },
     /** Markup without the marks by which the browser finds its places, and with what is in the fields */
     bare(e) {

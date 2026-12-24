@@ -2,7 +2,7 @@
 SOURCES := $(shell find server src -name '*.cs' -o -name '*.fs' -o -name '*.fsproj' -o -name '*.csproj' -o -name '*.lynfs' -o -name '*.json' -o -name '*.js' -o -name '*.css' -o -name '*.svg' | grep -v /obj/) $(wildcard runtime/dist/*)
 
 # One suite: make test-core. They need Node and jsdom: npm ci
-SUITES := core same secrets language
+SUITES := core same secrets language cli
 
 .PHONY: all test clean runtime $(SUITES:%=test-%)
 all: build/lynfs/.done

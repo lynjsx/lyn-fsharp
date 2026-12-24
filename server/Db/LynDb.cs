@@ -1306,23 +1306,41 @@ public static partial class LynDb
             return this;
         }
 
-        /// <summary>The app's migrations: every class of its database/migrations/ and app/ that implements IMigration, by name.</summary>
+        /// <summary>
+        /// The app's migrations, by name: every module such as M20261218120000_create_notes with the functions up () and down (),
+        /// and every class that implements IMigration.
+        /// </summary>
         public Migrator AddFrom(LynProject project)
         {
             foreach (var type in project.CompiledTypes()
-                .Where(t => typeof(IMigration).IsAssignableFrom(t) && !t.IsAbstract && t.GetConstructor(Type.EmptyTypes) is not null)
+                .Where(t => typeof(IMigration).IsAssignableFrom(t) && !t.IsAbstract && t.GetConstructor(Type.EmptyTypes) is not null || UpOf(t) is not null)
                 .OrderBy(t => t.Name, StringComparer.Ordinal))
             {
+                if (UpOf(type) is { } up)
+                {
+                    var down = type.GetMethod("down", Type.EmptyTypes);
+                    Add(type.Name, _ => Call(up), down is null ? null : _ => Call(down));
+                    continue;
+                }
                 var m = (IMigration)Activator.CreateInstance(type)!;
                 Add(type.Name, m.Up, m.Down);
             }
             return this;
         }
 
+        private static System.Reflection.MethodInfo? UpOf(Type t) =>
+            t.IsAbstract && t.IsSealed && System.Text.RegularExpressions.Regex.IsMatch(t.Name, @"\AM\d{8,14}_") ? t.GetMethod("up", Type.EmptyTypes) : null;
+
+        private static void Call(System.Reflection.MethodInfo m)
+        {
+            try { m.Invoke(null, null); }
+            catch (System.Reflection.TargetInvocationException e) when (e.InnerException is not null) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e.InnerException); }
+        }
+
         private void EnsureTable()
         {
             Schema.Create(_conn, "lyn_migrations", t => t.Id().String("name", 190).String("ran_at", 40).Integer("batch", nullable: true).Unique("name"));
-            // Tables made before Lyn F# 0.9 have no batch: what they list is rolled back one at a time
+            // Tables made before Lyn C# 0.9 have no batch: what they list is rolled back one at a time
             if (!HasBatches())
                 _conn.Execute($"ALTER TABLE {Table} ADD {(_conn.Dialect == SqlDialect.SqlServer ? "" : "COLUMN ")}{_conn.Ident("batch")} INTEGER;");
         }
@@ -1345,7 +1363,7 @@ public static partial class LynDb
                 .Where(r => r.Name.Length > 0).Select(r => r with { Name = NowCalled(r.Name) }).ToList();
         }
 
-        /// <summary>Before Lyn F# 0.9, lynfs migrate recorded M20260101_create_notes without its M.</summary>
+        /// <summary>Before Lyn C# 0.9, lynfs migrate recorded M20260101_create_notes without its M.</summary>
         private string NowCalled(string recorded) =>
             _migrations.Any(m => m.Name == "M" + recorded) && _migrations.All(m => m.Name != recorded) ? "M" + recorded : recorded;
 

@@ -51,7 +51,7 @@ internal static class AppScaffold
               "public": "public",
               "cache": ".lyn-cache",
               "navigation": "spa",
-              "bootstrap": "app/LynStartup.cs",
+              "bootstrap": "app/AppSetup.fs",
               "database": "database/app.sqlite",
               "migrations": "database/migrations",
               "port": 8080
@@ -63,8 +63,6 @@ internal static class AppScaffold
             APP_ENV=local
             # Signs sessions and tokens. Every environment has its own; anyone who knows it can sign in as anyone.
             APP_KEY={Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32))}
-            # The database is lyn.json's "database" (database/app.sqlite), unless app/LynStartup.cs connects another one:
-            # DATABASE_URL="Host=127.0.0.1;Database=app;Username=app;Password=..."
 
             """);
         yield return (".gitignore", """
@@ -78,29 +76,23 @@ internal static class AppScaffold
             database/*.sqlite
             database/*.sqlite-*
             /storage/
-            bin/
-            obj/
+            /build/
             node_modules/
 
             """);
-        yield return ("app/LynStartup.cs", """
-            using LynServer.Http;
+        yield return ("app/AppSetup.fs", """
+            module AppSetup
 
-            /// <summary>Runs once when the app starts (lyn.json's "bootstrap"): sessions, middleware, the database, jobs.</summary>
-            public static class LynStartup
-            {
-                public static void Configure(LynApp app)
-                {
-                    // The user of the session cookie LynAuth.EncodeSession makes; APP_KEY from .env signs it
-                    app.Use(LynApp.SessionMiddleware());
+            open Lyn
 
-                    // Another database than lyn.json's "database", with its ADO.NET provider:
-                    // LynDb.ConnectAdo(new Npgsql.NpgsqlConnection(LynEnv.Get("DATABASE_URL")));
+            /// Runs once when the app starts: sessions, who may do what, jobs.
+            let configure (app: LynApp) =
+                // Who is signed in comes from the cookie that Auth.signIn sets; APP_KEY from .env signs it
+                Setup.sessions app
 
-                    // In production the Admin Console opens for the people you choose:
-                    // app.Admin(new AdminPanel.Config { Ability = "admin" });
-                }
-            }
+                // In production the Admin Console opens for the people you choose:
+                // Auth.gate "admin" (fun user -> user.text "role" = "admin")
+                // Setup.admin "admin" app
 
             """);
         yield return ("public/style.css", """
@@ -119,134 +111,116 @@ internal static class AppScaffold
             yield return ("ui/pages/.gitkeep", "");
             yield return ("ui/components/.gitkeep", "");
             yield return ("ui/api/health.lynfs", """
-                [Route("/api/ping")]
-                public Dict ping() {
-                    return dict("ok", true, "runtime", "lyn-fsharp");
-                }
+                [<Route "/api/ping">]
+                [<Public>]
+                let ping () = {| ok = true; runtime = "lyn-fsharp" |}
 
                 """);
             yield return ("ui/api/items.lynfs", """
-                [Route("/api/items")]
-                public Dict itemsList() {
-                    return dict("items", LynDb.Table("items").OrderBy("id", "DESC").Limit(100).Get());
-                }
+                type Item = { id: int64; name: string }
 
-                [Route("/api/items", Methods = new[] { "POST" })]
-                public Dict itemsCreate(LynRequest req) {
-                    var data = validate(req.JsonMap(), stringMap("name", "required|max:120"));
-                    long id = LynDb.Table("items").Insert(dict("name", get(data, "name")));
-                    return dict("id", id, "name", get(data, "name"));
-                }
+                [<Route "/api/items">]
+                [<Public>]
+                let listItems () = {| items = Db.query<Item> "SELECT id, name FROM items ORDER BY id DESC LIMIT 100" |}
+
+                [<Route("/api/items", Methods = [| "POST" |])>]
+                [<Public>]
+                [<RateLimit(60, 60)>]
+                let createItem (name: string) : Item =
+                    let clean = name.Trim()
+                    validate [ "name", clean, "required|max:120" ]
+                    { id = Db.insertRow ("items", {| name = clean |}); name = clean }
 
                 """);
-            yield return ("database/migrations/M20260101000000_create_items.cs", """
-                using LynServer.Db;
+            yield return ("database/migrations/M20260101000000_create_items.fs", """
+                /// Run with `lynfs migrate`, undone with `lynfs migrate:rollback`.
+                module M20260101000000_create_items
 
-                /// <summary>Run with `lynfs migrate`, undone with `lynfs migrate:rollback`.</summary>
-                public sealed class M20260101000000_create_items : LynDb.IMigration
-                {
-                    public void Up(LynDb.Conn db) =>
-                        LynDb.Schema.Create(db, "items", t => t.Id().String("name"));
+                open Lyn
 
-                    public void Down(LynDb.Conn db) =>
-                        LynDb.Schema.DropIfExists(db, "items");
-                }
+                let up () = Schema.create "items" (fun t -> t.Id().String("name"))
+
+                let down () = Schema.drop "items"
 
                 """);
             yield break;
         }
 
-        string projects = preset == "saas" ? "\n                <a href=\"/projects\">Projects</a>" : "";
+        string projects = preset == "saas" ? "\n            <a href=\"/projects\">Projects</a>" : "";
         yield return ("ui/pages/layout.lynfs", $$"""
-            public LynNode Layout(LynNode children) {
-                Page.head("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />");
-                Page.head("<link rel=\"stylesheet\" href=\"/style.css\" />");
+            let Layout (children: LynNode) =
+                Page.head "<link rel=\"stylesheet\" href=\"/style.css\">"
 
-                return (
-                    <div class="site">
-                        <nav>
-                            <a href="/">Home</a>{{projects}}
-                            <a href="/_lyn/studio" data-reload>Studio</a>
-                            <a href="/_lyn/admin" data-reload>Admin</a>
-                        </nav>
-                        <main>{children}</main>
-                    </div>
-                );
-            }
+                <div class="site">
+                    <nav>
+                        <a href="/">Home</a>{{projects}}
+                        <a href="/_lyn/studio" data-reload>Studio</a>
+                        <a href="/_lyn/admin" data-reload>Admin</a>
+                    </nav>
+                    <main>{children}</main>
+                </div>
 
             """);
         string shown = LynProject.EscHtml(name).Replace("{", "&#123;").Replace("}", "&#125;");
         if (preset == "minimal")
         {
             yield return ("ui/pages/index.lynfs", $$$"""
-                public LynNode Home() {
-                    int count = state(0);
-                    Page.title({{{quoted}}});
+                let Home () =
+                    let count = state 0
+                    Page.title {{{quoted}}}
 
-                    return (
-                        <section>
-                            <h1>Welcome to {{{shown}}}</h1>
-                            <button onClick={() => { count = count + 1; }}>Clicked {count} times</button>
-                        </section>
-                    );
-                }
+                    <section>
+                        <h1>Welcome to {{{shown}}}</h1>
+                        <button onClick={fun _ -> count <- count + 1}>Clicked {count} times</button>
+                    </section>
 
                 """);
             yield return ("ui/components/.gitkeep", "");
             yield break;
         }
         yield return ("ui/pages/index.lynfs", $$$"""
-            /// <summary>A server function: the button below calls it over /_lyn/rpc.</summary>
-            public string greet(string name) {
-                return "Hello from C#, " + trim(name) + "!";
-            }
+            /// Runs on the server: the button below calls it.
+            [<Rpc>]
+            [<Public>]
+            let greet (name: string) : string = $"Hello from F#, {name.Trim()}!"
 
-            public LynNode Home() {
-                string name = state("");
-                string answer = state("");
-                Page.title({{{LynJson.Quote("Home — " + name)}}});
+            let Home () =
+                let name = state ""
+                let answer = state ""
+                Page.title {{{LynJson.Quote("Home — " + name)}}}
 
-                return (
-                    <section>
-                        <h1>Welcome to {{{shown}}}</h1>
-                        <p>Edit <code>ui/pages/index.lynfs</code> and save to see hot reloading.</p>
-                        <p>
-                            <input value={name} placeholder="Your name" aria-label="Your name" onInput={e => { name = e.target.value; }} />
-                            {" "}<button onClick={() => { answer = greet(name); }}>Greet</button>
-                        </p>
-                        {answer != "" ? <p>{answer}</p> : null}
-                        <Counter label="Clicks" />
-                    </section>
-                );
-            }
+                <section>
+                    <h1>Welcome to {{{shown}}}</h1>
+                    <p>Edit <code>ui/pages/index.lynfs</code> and save: the page changes by itself.</p>
+                    <p>
+                        <input value={name} placeholder="Your name" aria-label="Your name" onInput={fun e -> name <- e.value} />
+                        {" "}<button onClick={fun _ -> answer <- greet name}>Greet</button>
+                    </p>
+                    {if answer <> "" then <p>{answer}</p>}
+                    <Counter label="Clicks" />
+                </section>
 
             """);
         yield return ("ui/pages/not_found.lynfs", """
-            public LynNode NotFound() {
-                Page.status(404);
-                Page.title("Not found");
+            let NotFound () =
+                Page.status 404
+                Page.title "Not found"
 
-                return (
-                    <section>
-                        <h1>Nothing here</h1>
-                        <p>There is no page at <code>{Page.path}</code>. <a href="/">Go home</a></p>
-                    </section>
-                );
-            }
+                <section>
+                    <h1>Nothing here</h1>
+                    <p>There is no page at <code>{Page.path ()}</code>. <a href="/">Go home</a></p>
+                </section>
 
             """);
         yield return ("ui/components/Counter.lynfs", """
-            /// <summary>Runs in the browser: clicking changes its state without a request to the server.</summary>
-            public LynNode Counter(string label) {
-                int count = state(0);
+            /// Runs in the browser: a click changes its state without asking the server.
+            let Counter (label: string) =
+                let count = state 0
 
-                return (
-                    <p>
-                        {label}: <strong>{count}</strong>
-                        {" "}<button onClick={() => { count = count + 1; }}>+1</button>
-                    </p>
-                );
-            }
+                <p>
+                    {label}: <strong>{count}</strong>
+                    {" "}<button onClick={fun _ -> count <- count + 1}>+1</button>
+                </p>
 
             """);
     }

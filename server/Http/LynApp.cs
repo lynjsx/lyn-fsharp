@@ -69,6 +69,7 @@ public sealed class LynApp
         }
         Config = config;
         Project = project;
+        Queue.LynQueue.AppFolder = Path.Combine(config.Root, "storage", "queue");
         Profiler.RecordCompile(project.LastBuildMs, project.CompiledFiles.Count, project.CompiledFiles.Count);
         Studio = new LynStudio(project, Profiler)
         {

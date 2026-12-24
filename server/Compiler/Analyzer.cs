@@ -60,12 +60,12 @@ public static class Analyzer
         public bool UsesServer { get; set; }
 
         public CompDef(
-            string name, List<Param> parameters, string body, int line,
+            string name, List<Param> @params, string body, int line,
             RouteAnn? route, AuthAnn? auth, RateLimitAnn? rateLimit,
             List<PermissionAnn> permissions, List<MiddlewareAnn> middlewares)
         {
             Name = name;
-            Params = parameters;
+            Params = @params;
             Body = body;
             Line = line;
             Route = route;
@@ -97,14 +97,14 @@ public static class Analyzer
         public bool IsAsync { get; set; }
 
         public FnDef(
-            string returnType, string name, List<Param> parameters, string body, int line,
+            string returnType, string name, List<Param> @params, string body, int line,
             RouteAnn? route, AuthAnn? auth, RateLimitAnn? rateLimit, ServiceAnn? service,
             List<PermissionAnn> permissions, List<MiddlewareAnn> middlewares,
             AdminMeta? admin, string docSummary)
         {
             ReturnType = returnType;
             Name = name;
-            Params = parameters;
+            Params = @params;
             Body = body;
             Line = line;
             Route = route;

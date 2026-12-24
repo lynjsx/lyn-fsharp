@@ -103,7 +103,7 @@ public static class LynCli
         AppScaffold.Create(dir, preset, extension ?? SourceFile.Extensions[0]);
         stdout.WriteLine($"Created Lyn F# ({preset}) app in {dir}");
         if (preset is "saas" or "api") stdout.WriteLine($"Then: lynfs migrate {target}   (creates the {(preset == "saas" ? "projects" : "items")} table)");
-        stdout.WriteLine($"Run: lynfs serve {target}   (then open http://127.0.0.1:{LynConfig.DefaultPort}/)");
+        stdout.WriteLine($"Run: lynfs dev {target}   (then open http://127.0.0.1:{LynConfig.DefaultPort}/)");
         return 0;
     }
 
@@ -138,8 +138,10 @@ public static class LynCli
             else if (a.StartsWith("--replicas=", StringComparison.Ordinal)) replicas = Math.Clamp(int.Parse(a[11..], CultureInfo.InvariantCulture), 1, 8);
             else if (a.StartsWith("--split-port=", StringComparison.Ordinal)) splitPort = PortNumber(a[13..], "--split-port");
             else if (!a.StartsWith('-')) dir = a;
+            else { stderr.WriteLine($"Unknown option {a}: lynfs help lists them"); return 1; }
         }
 
+        if (!Directory.Exists(dir)) { stderr.WriteLine($"No such folder: {dir}"); return 1; }
         if (forceProd) LynConfig.MarkProduction();
         var cfg = LynConfig.Load(dir);
         int port = portFlag ?? cfg.Port;
@@ -148,7 +150,7 @@ public static class LynCli
             cfg.Dev = false;
             cfg.Studio = false;
             if (!LynServer.Auth.LynAuth.HasSecret())
-                stderr.WriteLine("WARNING: neither APP_KEY nor LYN_APP_SECRET is set: signing or reading sessions will fail in production.");
+                stderr.WriteLine("WARNING: APP_KEY isn't set: signing or reading sessions will fail in production.");
         }
         if (serviceOnly) cfg.ServiceOnly = true;
         if (cfg.ServiceOnly && LynService.ServiceSecret() is null)
@@ -195,7 +197,7 @@ public static class LynCli
             stderr.WriteLine("Startup failed: " + Said(ex));
             return 1;
         }
-        // In development every app has a console; one that the startup class configured keeps its guard and title
+        // In development every app has a console; one that AppSetup configured keeps its guard and title
         if (enableAdmin && app.AdminPanel is null) app.Admin();
         if (OtherServer(host, port) is { } other) stderr.WriteLine(other);
         using var server = new DevServer(app, host, port);
@@ -212,7 +214,7 @@ public static class LynCli
         if (app.AdminPanel is not null)
             stdout.WriteLine($"  Lyn Admin UI:  {server.BaseUrl}{app.AdminPanel.Prefix}");
         stdout.WriteLine($"  Health:        {server.BaseUrl}/_lyn/health");
-        if (startupRan) stdout.WriteLine("  Startup:       Configure(app) ran");
+        if (startupRan) stdout.WriteLine("  Startup:       configure ran");
 
         // --worker: this process works the queue too (one job at a time), and runs scheduled tasks each minute
         using var stopWorker = new CancellationTokenSource();
@@ -240,6 +242,7 @@ public static class LynCli
 
         using var quit = new ManualResetEventSlim(false);
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; quit.Set(); };
+        using var term = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, c => { c.Cancel = true; quit.Set(); });
         quit.Wait();
         stopWorker.Cancel();
         workerThread?.Join(TimeSpan.FromSeconds(30));
@@ -386,6 +389,7 @@ public static class LynCli
             else if (!a.StartsWith('-')) dir = a;
         }
 
+        if (!Directory.Exists(dir)) { stderr.WriteLine($"No such folder: {dir}"); return 1; }
         using var proj = new LynProject(LynConfig.Load(dir));
         var res = proj.CheckAll();
 
@@ -510,14 +514,11 @@ public static class LynCli
         if (!Re.IsMatch(asked, @"\A[A-Za-z][A-Za-z0-9_]*\z")) throw new ArgumentException($"make:component takes a name such as UserCard, not '{asked}'");
         string name = char.ToUpperInvariant(asked[0]) + asked[1..];
         return WriteNew(SourceFile.Target(Path.Combine(cfg.ComponentsDir(), name), cfg.Extension), $$"""
-            public LynNode {{name}}(string title = "{{name}}", LynNode? children = null) {
-                return (
-                    <section>
-                        <h2>{title}</h2>
-                        {children}
-                    </section>
-                );
-            }
+            let {{name}} (title: string) (children: LynNode) =
+                <section>
+                    <h2>{title}</h2>
+                    {children}
+                </section>
 
             """, force);
     }
@@ -535,14 +536,12 @@ public static class LynCli
         // Files are the URL's words: lower case, except in the brackets, where the parameter's name is
         string file = Re.Replace(route, @"(\[[^\]]*\])|[A-Z]+", m => m.Groups[1].Success ? m.Value : m.Value.ToLowerInvariant());
         return WriteNew(SourceFile.Target(Path.Combine(pages, file.Replace('/', Path.DirectorySeparatorChar)), cfg.Extension), $$"""
-            public LynNode {{name}}Page({{string.Join(", ", parameters.Select(p => "string " + p))}}) {
-                Page.title("{{name}}");
-                return (
-                    <section>
-                        <h1>{{name}}</h1>{{string.Concat(parameters.Select(p => $"\n            <p>{p}: {{{p}}}</p>"))}}
-                    </section>
-                );
-            }
+            let {{name}}Page {{(parameters.Count == 0 ? "()" : string.Join(" ", parameters.Select(p => $"({CrudScaffold.Word(p)}: string)")))}} =
+                Page.title "{{name}}"
+
+                <section>
+                    <h1>{{name}}</h1>{{string.Concat(parameters.Select(p => $"\n        <p>{p}: {{{CrudScaffold.Word(p)}}}</p>"))}}
+                </section>
 
             """, force);
     }
@@ -578,18 +577,16 @@ public static class LynCli
     private static int CmdMakeMigration(string[] args, TextWriter stdout, TextWriter stderr)
     {
         var pos = Positional(args);
-        if (pos.Count == 0) { stderr.WriteLine("Usage: lynfs make:migration <name> [dir]   (create_notes writes a Schema.Create, add_done_to_notes an ALTER TABLE)"); return 1; }
+        if (pos.Count == 0) { stderr.WriteLine("Usage: lynfs make:migration <name> [dir]   (create_notes writes a Schema.create, add_done_to_notes an ALTER TABLE)"); return 1; }
         string name = SnakeName(pos[0]);
         var create = Re.Match(name, @"\Acreate_([a-z0-9_]+?)(?:_table)?\z");
         var add = Re.Match(name, @"\Aadd_([a-z0-9_]+)_to_([a-z0-9_]+?)(?:_table)?\z");
         // add_index_to_notes isn't a column "index"
         if (Re.IsMatch(add.Groups[1].Value, @"(?:\A|_)(?:index|key|unique|constraint)\z")) add = System.Text.RegularExpressions.Match.Empty;
-        string up = create.Success ? $"=>\n        LynDb.Schema.Create(db, \"{create.Groups[1].Value}\", t => t.Id().Timestamps());"
-            : add.Success ? $"=>\n        db.Execute($\"ALTER TABLE {{db.Ident(\"{add.Groups[2].Value}\")}} ADD {{db.Ident(\"{add.Groups[1].Value}\")}} VARCHAR(255);\");"
-            : "\n    {\n        // db.Execute(\"ALTER TABLE ...\");\n    }";
-        string down = create.Success ? $"=>\n        LynDb.Schema.DropIfExists(db, \"{create.Groups[1].Value}\");"
-            : add.Success ? $"=>\n        db.Execute($\"ALTER TABLE {{db.Ident(\"{add.Groups[2].Value}\")}} DROP COLUMN {{db.Ident(\"{add.Groups[1].Value}\")}};\");"
-            : "\n    {\n    }";
+        string up = create.Success ? $"Schema.create \"{create.Groups[1].Value}\" (fun t -> t.Id().Timestamps())"
+            : add.Success ? $"Schema.addColumn \"{add.Groups[2].Value}\" \"{add.Groups[1].Value}\" \"VARCHAR(255)\"" : "\n    // Db.run \"ALTER TABLE ...\" |> ignore\n    ()";
+        string down = create.Success ? $"Schema.drop \"{create.Groups[1].Value}\""
+            : add.Success ? $"Schema.dropColumn \"{add.Groups[2].Value}\" \"{add.Groups[1].Value}\"" : "()";
         stdout.WriteLine("Created " + CrudScaffold.MigrationFile(AppConfig(pos), name, up, down));
         return 0;
     }
@@ -603,15 +600,29 @@ public static class LynCli
         var cfg = AppConfig(pos);
         var fields = ParseFields(flags);
         if (fields.Count == 0) fields = CrudScaffold.ParseFields("title:string");
-        stdout.WriteLine("Created " + WriteNew(Path.Combine(cfg.NewCodeDir(), "Models", cls + ".cs"), $$"""
-            using LynServer.Db;
+        string module = CrudScaffold.Pascal(table);
+        stdout.WriteLine("Created " + WriteNew(Path.Combine(cfg.NewCodeDir(), "Models", module + ".fs"), $$"""
+            /// The {{table}} table: {{module}}.all (), .find id, .add {| ... |}, .save id {| ... |}, .remove id
+            module {{module}}
 
-            /// <summary>The {{table}} table: {{cls}}.Model.All(), .Find(id), .Create(dict), .Update(id, dict), .Delete(id).</summary>
-            public static class {{cls}}
-            {
-                public static readonly LynDb.Model Model = new LynDb.Model("{{table}}")
-                    .Fillable({{string.Join(", ", fields.Select(f => $"\"{f.Name}\""))}});
-            }
+            open Lyn
+
+            type {{cls}} =
+                { id: int64
+                  {{string.Join("\n      ", fields.Select(f => $"{CrudScaffold.Word(f.Name)}: {CrudScaffold.TypeOf(f)}"))}} }
+
+            let private columns = "id, {{string.Join(", ", fields.Select(f => f.Name))}}"
+
+            let all () : {{cls}} list = Db.query $"SELECT {columns} FROM {{table}} ORDER BY id"
+
+            let find (id: int64) : {{cls}} option = Db.first ($"SELECT {columns} FROM {{table}} WHERE id = ?", id)
+
+            /// The new row's id: {{module}}.add {| {{string.Join("; ", fields.Take(2).Select(f => $"{CrudScaffold.Word(f.Name)} = ..."))}} |}
+            let add (values: 'T) : int64 = Db.insertRow ("{{table}}", values)
+
+            let save (id: int64) (values: 'T) : unit = Db.updateRow ("{{table}}", id, values) |> ignore
+
+            let remove (id: int64) : unit = Db.deleteRow ("{{table}}", id) |> ignore
 
             """, flags.ContainsKey("force")));
         if (flags.ContainsKey("migration")) stdout.WriteLine("Created " + CrudScaffold.WriteMigration(cfg, $"create_{table}", table, fields));
@@ -626,29 +637,21 @@ public static class LynCli
         if (snake.EndsWith("_job", StringComparison.Ordinal)) snake = snake[..^4];
         string cls = CrudScaffold.Pascal(snake) + "Job";
         var cfg = AppConfig(pos);
-        stdout.WriteLine("Created " + WriteNew(Path.Combine(cfg.NewCodeDir(), "Jobs", cls + ".cs"), $$"""
-            using System.Collections.Generic;
-            using LynServer.Queue;
+        stdout.WriteLine("Created " + WriteNew(Path.Combine(cfg.NewCodeDir(), "Jobs", cls + ".fs"), $$"""
+            /// The job "{{snake}}": Queue.dispatch "{{snake}}" {| ... |} asks for it, and `lynfs queue:work` does it.
+            module {{cls}}
 
-            /// <summary>
-            /// The "{{snake}}" job. Call {{cls}}.Define() in LynStartup.Configure; queue one with
-            /// dispatch("{{snake}}", dict(...)) and run it with `lynfs queue:work`.
-            /// </summary>
-            public static class {{cls}}
-            {
-                public static void Define() => LynQueue.Define("{{snake}}", maxAttempts: 3, Handle);
+            open Lyn
 
-                private static object? Handle(Dictionary<string, object?> payload, LynQueue.JobContext job)
-                {
-                    job.Progress(50, "Working");
-                    // ... the work, with payload["..."]
-                    return null;
-                }
-            }
+            let define () =
+                Queue.define "{{snake}}" 3 (fun payload job ->
+                    job.Progress(50, "Working")
+                    // ... the work, with payload.text "..."
+                    ())
 
             """, args.Contains("--force")));
-        string startup = cfg.BootstrapFile() is { } b ? Path.GetRelativePath(cfg.Root, b) : Path.Combine(Path.GetRelativePath(cfg.Root, cfg.NewCodeDir()), "LynStartup.cs");
-        stdout.WriteLine($"Next: add {cls}.Define(); to LynStartup.Configure ({startup})");
+        string startup = cfg.BootstrapFile() is { } b ? Path.GetRelativePath(cfg.Root, b) : Path.Combine(Path.GetRelativePath(cfg.Root, cfg.NewCodeDir()), "AppSetup.fs");
+        stdout.WriteLine($"Next: add {cls}.define () to configure in {startup}");
         return 0;
     }
 
@@ -682,7 +685,7 @@ public static class LynCli
         using var project = app.Project;
         if (!LynServer.Db.LynDb.HasConnection())
         {
-            stderr.WriteLine("No database: set \"database\" in lyn.json (\"database/app.sqlite\"), or connect one in LynStartup.Configure");
+            stderr.WriteLine("No database: set \"database\" in lyn.json (\"database/app.sqlite\"), or connect one in AppSetup.configure");
             return 1;
         }
         var migrator = new LynServer.Db.LynDb.Migrator().AddFrom(project);
@@ -706,7 +709,7 @@ public static class LynCli
     }
 
     /// <summary>
-    /// Loads the app as `lynfs serve` does (compiles it and runs LynStartup.Configure), so the queue, job handlers,
+    /// Loads the app as `lynfs serve` does (compiles it and runs AppSetup.configure), so the queue, job handlers,
     /// scheduled tasks and connections it sets up exist in this process too. Null when it can't start.
     /// </summary>
     internal static LynApp? LoadApp(string dir, TextWriter stderr)
@@ -972,27 +975,28 @@ public static class LynCli
     private static void PrintHelp(TextWriter w)
     {
         w.WriteLine($"""
-Lyn F# (.lynfs) CLI v{LynConfig.Version} — Zero-dependency full-stack JSX-in-C# framework
+Lyn F# (.lynfs) CLI v{LynConfig.Version} — web apps in F#, with markup
 
 Usage: lynfs <command> [options]
 
 Commands:
-  new <dir> [--minimal|--api|--saas] [--ext=lynfs|lfs]   Scaffold a new Lyn F# project
-  serve [dir] [--port 8080] [--prod]    Start standalone HTTP server + HMR + Studio + Admin
+  new <dir> [--minimal|--api|--saas] [--ext=lynfs|lfs]   A new app
+  dev|serve [dir] [--port=8080] [--prod] Start the app, with Studio and Admin while developing
               [--service] [--worker]
               [--split | --split=billing,reports | --split=billing=http://host:port] [--replicas=N]
-  check [dir] [--format text|json|github] Compile & type-check every .lynfs and .lfs file via Roslyn
-  list [dir] [--json]                   List discovered pages, [Route] endpoints, and RPCs
-  compile <file.lynfs> [--js]           Inspect generated C# class or tree-shaken ES2020 JS
-  cache [dir] / clear [dir]             Pre-compile or clear .lyn-cache
+  check [dir] [--format text|json|github] Check every .lynfs, .lfs and .fs file of the app
+  list [dir] [--json]                   List discovered pages, [<Route>] endpoints, and RPCs
+  compile <file.lynfs> [--js]           Shows the F# or the JavaScript that a file becomes
+  build [dir] [--out=build]             A folder that runs without the compiler and the sources
+  clear [dir]                           Clear .lyn-cache
   make:component <Name> [dir]           A component in ui/components
   make:page <path> [dir]                A page in ui/pages: about, users/[id], blog/[...slug]
   make:crud <name> [dir] [--fields=title:string,done:bool] [--virtual] [--auth]
                                         A page over a table, and the table's migration
                                         (--virtual: one scrolling list instead of pages)
-  make:model <Name> [dir] [--fields=...] [--migration]   A LynDb.Model class in app/Models
-  make:migration <name> [dir]           A migration class in database/migrations
-  make:job <Name> [dir]                 A queue job class in app/Jobs
+  make:model <Name> [dir] [--fields=...] [--migration]   A record and its queries in app/Models
+  make:migration <name> [dir]           A migration in database/migrations
+  make:job <Name> [dir]                 A job in app/Jobs
   migrate|migrate:rollback [--step=N]|migrate:status [dir]
                                         Run the migrations, undo the last batch (or N of them), list them
   queue:work [dir] [--stop-when-empty|--once] [--sleep=ms] [--max-jobs=N] [--lease=s]
@@ -1001,7 +1005,7 @@ Commands:
   queue:retry <id|all> [dir] [--force]  Queue failed jobs again (--force: one left running)
   schedule:list|run [dir]               List the app's cron tasks, or run the due ones (for crontab)
   schedule:work [dir] [--once]          Run due tasks every minute in the foreground
-  split:plan [dir]                      Inspect [Service] microservice split topology
+  split:plan [dir]                      The [<Service>] functions and their processes
   ui:list                               The UI kit: DataTable, VirtualList, Pagination, CrudPanel
   ui:add <Component> [dir]              Copy one into ui/components
   ui:add <owner/repo>:<path> [dir] [--branch=main]   Install one from GitHub, pinned to its commit

@@ -9,7 +9,7 @@ namespace LynServer;
 /// </summary>
 public sealed class LynConfig
 {
-    public const string Version = "0.9.0";
+    public const string Version = "0.1.0";
 
     private static volatile bool _productionMarked;
     private static readonly ConcurrentDictionary<string, object?> Store = new(StringComparer.Ordinal);
@@ -149,7 +149,7 @@ public sealed class LynConfig
 
     /// <summary>
     /// The folders whose .cs files compile with the project: app/ (the server code), the migrations folder, and src/,
-    /// where projects made before Lyn F# 0.9 have both. An app/ with a .csproj is a project of its own, not Lyn's.
+    /// where projects made before Lyn C# 0.9 have both. An app/ with a .csproj is a project of its own, not Lyn's.
     /// </summary>
     public List<string> CodeDirs()
     {

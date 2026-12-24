@@ -45,6 +45,8 @@ type AdminFieldAttribute = LynServer.AdminFieldAttribute
 type AdminType = LynServer.AdminType
 
 type LynApp = LynServer.Http.LynApp
+/// A query of the builder: `Db.table("tasks").Where("done", false).OrderBy("id")`.
+type DbQuery = LynDb.Query
 type LynRequest = LynServer.Http.LynRequest
 type LynResponse = LynServer.Http.LynResponse
 
@@ -68,29 +70,48 @@ type Row(values: Dict) =
 /// The database: `Db.query<Task>("SELECT * FROM tasks WHERE done = ?", false)`. Values go in as `?`, never into the SQL's text.
 [<AbstractClass; Sealed>]
 type Db private () =
-    static member private Args(args: obj[]) : IReadOnlyList<obj> =
-        args |> Array.map (fun a ->
-            match a with
-            | null -> null
-            | _ -> (match Values.shapeOf (a.GetType()) with
-                    | Values.Option(_, _, value) -> value a
-                    | Values.Union(_, cases) when cases |> Array.forall (fun (_, f, _, _) -> f.Length = 0) -> box (string a)
-                    | _ -> a)) :> _
+    /// An option as its value or NULL, a union without fields as the name of its case.
+    static member private Plain(a: obj) : obj =
+        match a with
+        | null -> null
+        | _ -> (match Values.shapeOf (a.GetType()) with
+                | Values.Option(_, _, value) -> Db.Plain(value a)
+                | Values.Union(_, cases) when cases |> Array.forall (fun (_, f, _, _) -> f.Length = 0) -> box (string a)
+                | _ -> a)
+    static member private Args(args: obj[]) : IReadOnlyList<obj> = args |> Array.map Db.Plain :> _
+    static member private Columns(values: obj) : Dict =
+        match values with
+        | :? Dict as d -> d
+        | null -> invalidArg "values" "Name the columns in a record, as in {| title = title |}"
+        | _ ->
+            match Values.shapeOf (values.GetType()) with
+            | Values.Record(_, read, fields) ->
+                let d, l = Dict(), read values
+                fields |> Array.iteri (fun i f -> d[f.Name] <- Db.Plain l[i])
+                d
+            | _ -> invalidArg "values" "Name the columns in a record, as in {| title = title |}"
+    static member private Row<'T>(r: Dict) : 'T =
+        if typeof<'T> = typeof<Row> then unbox<'T> (box (Row r))
+        elif r.Count = 1 && (match Values.shapeOf typeof<'T> with Values.Record _ -> false | _ -> true) then Values.read<'T> (Seq.head r.Values)
+        else Values.read<'T> r
     /// The rows as records whose fields have the names of the columns, or as single values of a query with one column.
     static member query<'T>(sql: string, [<ParamArray>] args: obj[]) : 'T list =
         LynDb.Connection().QueryRows(sql, Db.Args args) |> Seq.map (fun r -> Db.Row<'T> r) |> List.ofSeq
     /// The first row, if there is one.
     static member first<'T>(sql: string, [<ParamArray>] args: obj[]) : 'T option =
         LynDb.Connection().QueryRows(sql, Db.Args args) |> Seq.tryHead |> Option.map Db.Row<'T>
-    static member private Row<'T>(r: Dict) : 'T =
-        if typeof<'T> = typeof<Row> then unbox<'T> (box (Row r))
-        elif r.Count = 1 && (match Values.shapeOf typeof<'T> with Values.Record _ -> false | _ -> true) then Values.read<'T> (Seq.head r.Values)
-        else Values.read<'T> r
     static member rows(sql: string, [<ParamArray>] args: obj[]) : Row list = Db.query<Row>(sql, args)
     /// Runs INSERT, UPDATE, DELETE or anything else; the number of rows it changed.
     static member run(sql: string, [<ParamArray>] args: obj[]) : int = LynDb.Connection().Execute(sql, Db.Args args)
     /// Runs an INSERT; the new row's id.
     static member insert(sql: string, [<ParamArray>] args: obj[]) : int64 = LynDb.Connection().InsertReturningId(sql, Db.Args args)
+    /// Puts a row into a table: `Db.insertRow("tasks", {| title = title; ownerId = None |})`; its id.
+    static member insertRow(table: string, values: 'T) : int64 = (LynDb.Table table).Insert(Db.Columns(box values))
+    /// Changes the columns that the record names, in the row with this id; how many rows that were.
+    static member updateRow(table: string, id: obj, values: 'T) : int = (LynDb.Table table).Where("id", id).Update(Db.Columns(box values))
+    static member deleteRow(table: string, id: obj) : int = (LynDb.Table table).Where("id", id).Delete()
+    /// What a query of Db.table found, as records.
+    static member read<'T>(rows: seq<Dict>) : 'T list = rows |> Seq.map Db.Row<'T> |> List.ofSeq
     /// The query builder of a table.
     static member table(name: string) = LynDb.Table name
     /// All of it or nothing: an exception takes back what was written.

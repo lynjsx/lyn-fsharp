@@ -1,126 +1,92 @@
-/// <summary>
-/// DataTable: live search, column sorting, row selection, per-page selector, and pagination.
-/// </summary>
-public LynNode DataTable(
-    List<Dict> rows,
-    List<Dict> columns,
-    int perPage = 15,
-    string title = "",
-    string searchPlaceholder = "Search..."
-) {
-    string search = state("");
-    string sortKey = state(size(columns) == 0 ? "id" : str(get(columns[0], "key")));
-    string sortDir = state("ASC");
-    int page = state(1);
-    int pageSize = state(Math.Max(1, perPage));
-    var selected = state(new List<object?>());
+/// A table to search, sort, select in and leaf through:
+/// <DataTable columns={[ "Name"; "City" ]} rows={[ [ "Ada"; "London" ]; [ "Grace"; "New York" ] ]} />
+let DataTable (columns: string list) (rows: string list list) (title: string option) (perPage: int option) =
+    let search = state ""
+    let sortBy = state 0
+    let descending = state false
+    let page = state 1
+    let size = state (max 1 (defaultArg perPage 15))
+    let selected = state (Set.empty: Set<int>)
 
-    string needle = lower(trim(search));
-    var filtered = eq(needle, "")
-        ? rows
-        : filter(rows, r => any(columns, c => contains(lower(get(r, get(c, "key"))), needle)));
-    var sorted = sortBy(filtered, sortKey, eq(sortDir, "DESC"));
-    int total = size(sorted);
-    int lastPage = Math.Max(1, ceilDiv(total, pageSize));
-    int curPage = Math.Max(1, Math.Min(lastPage, page));
-    int offset = (curPage - 1) * pageSize;
-    var visible = slice(sorted, offset, offset + pageSize);
-    int from = total == 0 ? 0 : offset + 1;
-    int to = Math.Min(total, offset + pageSize);
-    int selectedCount = size(selected);
+    let needle = search.Trim().ToLowerInvariant()
+    let found =
+        rows
+        |> List.indexed
+        |> List.filter (fun (_, cells) -> needle = "" || cells |> List.exists (fun c -> c.ToLowerInvariant().Contains needle))
+        |> List.sortBy (fun (_, cells) -> cells |> List.tryItem sortBy |> Option.defaultValue "")
+    let sorted = if descending then List.rev found else found
+    let last = max 1 ((sorted.Length + size - 1) / size)
+    let at = min last page
+    let shown = sorted |> List.skip ((at - 1) * size) |> List.truncate size
 
-    return (
-        <section style="font:14px/1.5 ui-sans-serif,system-ui,sans-serif;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;background:#fff;color:#0f172a">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid #e2e8f0;background:#f8fafc">
-                <div style="display:flex;align-items:center;gap:10px">
-                    {truthy(title) ? <strong style="font-size:15px">{title}</strong> : null}
-                    {selectedCount > 0
-                        ? <span style="font-size:12px;padding:2px 8px;border-radius:999px;background:#d1fae5;color:#065f46;font-weight:600">{selectedCount} selected</span>
-                        : null}
-                </div>
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                    <input
-                        type="search"
-                        value={search}
-                        placeholder={searchPlaceholder}
-                        onInput={e => { search = e.target.value; page = 1; }}
-                        style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;font:13px inherit;min-width:200px"
-                    />
-                    <select
-                        value={str(pageSize)}
-                        onChange={e => { pageSize = Math.Max(1, toInt(e.target.value)); page = 1; }}
-                        style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font:13px inherit;background:#fff"
-                    >
-                        <option value="10">10 / page</option>
-                        <option value="15">15 / page</option>
-                        <option value="25">25 / page</option>
-                        <option value="50">50 / page</option>
-                    </select>
-                </div>
+    let sort column =
+        descending <- sortBy = column && not descending
+        sortBy <- column
+        page <- 1
+
+    <section style="font:14px/1.5 ui-sans-serif,system-ui,sans-serif;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;background:#fff;color:#0f172a">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid #e2e8f0;background:#f8fafc">
+            <div style="display:flex;align-items:center;gap:10px">
+                {match title with
+                 | Some t -> <strong style="font-size:15px">{t}</strong>
+                 | None -> <></>}
+                {if not selected.IsEmpty then <span style="font-size:12px;padding:2px 8px;border-radius:999px;background:#d1fae5;color:#065f46;font-weight:600">{selected.Count} selected</span>}
             </div>
-            <div style="overflow-x:auto">
-                <table style="width:100%;border-collapse:collapse;font-size:13px">
-                    <thead>
-                        <tr style="background:#f8fafc;border-bottom:1px solid #e2e8f0">
-                            <th style="width:36px;padding:10px 12px;text-align:left"></th>
-                            {map(columns, col => (
-                                <th
-                                    key={get(col, "key")}
-                                    onClick={() => {
-                                        if (eq(sortKey, get(col, "key"))) {
-                                            sortDir = eq(sortDir, "ASC") ? "DESC" : "ASC";
-                                        } else {
-                                            sortKey = str(get(col, "key"));
-                                            sortDir = "ASC";
-                                        }
-                                        page = 1;
-                                    }}
-                                    style="padding:10px 14px;text-align:left;cursor:pointer;user-select:none;color:#475569;font-weight:600"
-                                >
-                                    {get(col, "label")}{eq(sortKey, get(col, "key")) ? (eq(sortDir, "ASC") ? " ▲" : " ▼") : ""}
-                                </th>
-                            ))}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {size(visible) == 0
-                            ? <tr><td colspan={size(columns) + 1} style="padding:24px;text-align:center;color:#64748b">No matching records.</td></tr>
-                            : map(visible, row => (
-                                <tr key={get(row, "id")} style="border-bottom:1px solid #f1f5f9">
-                                    <td style="padding:10px 12px">
-                                        <input
-                                            type="checkbox"
-                                            checked={contains(selected, get(row, "id"))}
-                                            onChange={() => {
-                                                var rid = get(row, "id");
-                                                selected = contains(selected, rid) ? without(selected, rid) : concat(selected, rid);
-                                            }}
-                                        />
-                                    </td>
-                                    {map(columns, col => (
-                                        <td key={get(col, "key")} style="padding:10px 14px">{str(get(row, get(col, "key")))}</td>
-                                    ))}
-                                </tr>
-                            ))}
-                    </tbody>
-                </table>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <input
+                    type="search"
+                    value={search}
+                    placeholder="Search..."
+                    aria-label="Search"
+                    onInput={fun e ->
+                        search <- e.value
+                        page <- 1}
+                    style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;font:13px inherit;min-width:200px"
+                />
+                <select
+                    aria-label="Rows on a page"
+                    value={size}
+                    onChange={fun e ->
+                        size <- int e.value
+                        page <- 1}
+                    style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font:13px inherit;background:#fff"
+                >
+                    <option value="10">10 / page</option>
+                    <option value="15">15 / page</option>
+                    <option value="25">25 / page</option>
+                    <option value="50">50 / page</option>
+                </select>
             </div>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;border-top:1px solid #e2e8f0;background:#f8fafc;font-size:13px">
-                <span style="color:#64748b">Showing <strong>{from}</strong>–<strong>{to}</strong> of <strong>{total}</strong></span>
-                <div style="display:flex;align-items:center;gap:8px">
-                    <button
-                        disabled={curPage <= 1}
-                        onClick={() => { page = Math.Max(1, curPage - 1); }}
-                        style="padding:5px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer"
-                    >Prev</button>
-                    <span>Page <strong>{curPage}</strong> / {lastPage}</span>
-                    <button
-                        disabled={curPage >= lastPage}
-                        onClick={() => { page = Math.Min(lastPage, curPage + 1); }}
-                        style="padding:5px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer"
-                    >Next</button>
-                </div>
+        </div>
+        <div style="overflow-x:auto">
+            <table style="width:100%;border-collapse:collapse;font-size:13px">
+                <thead>
+                    <tr style="background:#f8fafc;border-bottom:1px solid #e2e8f0">
+                        <th style="width:36px;padding:10px 12px;text-align:left"></th>
+                        {for i, name in List.indexed columns ->
+                            <th key={i} onClick={fun _ -> sort i} style="padding:10px 14px;text-align:left;cursor:pointer;user-select:none;color:#475569;font-weight:600">
+                                {name}{if sortBy <> i then "" elif descending then " ▼" else " ▲"}
+                            </th>}
+                    </tr>
+                </thead>
+                <tbody>
+                    {for i, cells in shown ->
+                        <tr key={i} style="border-bottom:1px solid #f1f5f9">
+                            <td style="padding:10px 12px">
+                                <input type="checkbox" aria-label="Select" checked={selected.Contains i} onChange={fun _ -> selected <- if selected.Contains i then selected.Remove i else selected.Add i} />
+                            </td>
+                            {for cell in cells -> <td style="padding:10px 14px">{cell}</td>}
+                        </tr>}
+                    {if shown.IsEmpty then <tr><td colspan={columns.Length + 1} style="padding:24px;text-align:center;color:#64748b">Nothing found.</td></tr>}
+                </tbody>
+            </table>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;border-top:1px solid #e2e8f0;background:#f8fafc;font-size:13px">
+            <span style="color:#64748b">{sorted.Length} rows</span>
+            <div style="display:flex;align-items:center;gap:8px">
+                <button disabled={at <= 1} onClick={fun _ -> page <- at - 1} style="padding:5px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer">Prev</button>
+                <span>Page <strong>{at}</strong> / {last}</span>
+                <button disabled={at >= last} onClick={fun _ -> page <- at + 1} style="padding:5px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer">Next</button>
             </div>
-        </section>
-    );
-}
+        </div>
+    </section>

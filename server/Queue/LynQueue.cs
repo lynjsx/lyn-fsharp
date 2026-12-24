@@ -58,6 +58,8 @@ public static class LynQueue
         /// <summary>Completed jobs kept for Progress() and Stats(); older ones are dropped, with their file.</summary>
         public const int MaxCompleted = 1000;
 
+        internal bool InMemory => string.IsNullOrEmpty(_storageDir);
+
         public Manager(string? storageDir = null)
         {
             _storageDir = storageDir;
@@ -629,6 +631,13 @@ public static class LynQueue
     }
 
     private static Manager _default = new();
+    /// <summary>The app's storage/queue: where jobs wait for a worker in another process, unless Configure names another folder.</summary>
+    public static string? AppFolder { get; set; }
+    /// <summary>Keeps the jobs in the app's folder from now on, if they are still kept in memory only.</summary>
+    public static void KeepInFolder()
+    {
+        if (_default.InMemory && AppFolder is not null) Configure(AppFolder);
+    }
 
     public static Manager Default => _default;
     public static void Configure(string? storageDir) => _default = new Manager(storageDir);

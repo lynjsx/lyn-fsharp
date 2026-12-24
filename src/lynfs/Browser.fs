@@ -253,7 +253,7 @@ type Base(job: Job, script: Script, home: Checked) =
                         let v = match a with MarkupOf(_, b) -> (let l = x.Markup(b, env) in "[" + (commas l) + "]") | Call(None, e, _, _, _) when fullName e = "Lyn.LynMarkup.empty" -> "null" | _ -> x.Shown(a, env)
                         if n = "children" then children <- v else props.Add $"{n}: {v}"
                     | _ ->
-                        let a = match a with Call(None, o, _, _, [ y ]) when fullName o = "Lyn.LynMarkup.opt" -> y | a -> a
+                        let a = match a with Call(None, o, _, _, [ y ]) when (let n = fullName o in n = "Lyn.LynMarkup.opt" || n.StartsWith "Lyn.LynOptional." || n.EndsWith "LynMarkup.opt.Static") -> y | a -> a
                         props.Add $"{n}: {x.Ex(a, env)}"
                 let k = key |> Option.map (fun k -> x.Ex(k, { env with Outer = ValueNone }))
                 let list = if props.Count = 0 then "{}" else "{ " + (commas props) + " }"

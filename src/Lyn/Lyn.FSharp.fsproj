@@ -15,6 +15,7 @@
     <Compile Include="Values.fs" />
     <Compile Include="Html.fs" />
     <Compile Include="Api.fs" />
+    <Compile Include="Setup.fs" />
     <ProjectReference Include="../../server/Lyn.Server.csproj" />
     <Reference Include="FSharp.Core"><HintPath>$(FSharpFolder)/FSharp.Core.dll</HintPath></Reference>
   </ItemGroup>

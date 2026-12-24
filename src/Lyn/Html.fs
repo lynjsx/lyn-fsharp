@@ -303,4 +303,9 @@ type LynMarkup private () =
     static member empty : LynNode = LynNode ""
     /// A value for a parameter that may be left out.
     static member opt(value: 'T option) : 'T option = value
-    static member opt(value: 'T) : 'T option = Some value
+
+// (as an extension: F# takes it only where the other one doesn't fit, so that an option is never put into another one)
+[<AutoOpen>]
+module LynOptional =
+    type LynMarkup with
+        static member opt(value: 'T) : 'T option = Some value

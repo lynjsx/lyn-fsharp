@@ -1,37 +1,24 @@
-/// <summary>
-/// Pagination: reactive numbered page navigation bar for lists and tables.
-/// </summary>
-public LynNode Pagination(int total, int perPage = 15, int initialPage = 1) {
-    int page = state(Math.Max(1, initialPage));
-    int pageSize = Math.Max(1, perPage);
-    int lastPage = Math.Max(1, ceilDiv(total, pageSize));
-    int cur = Math.Max(1, Math.Min(lastPage, page));
-    int start = Math.Max(1, cur - 2);
-    int end = Math.Min(lastPage, start + 4);
-    var pages = range(start, end);
+/// A bar of page numbers: <Pagination total={120} perPage={15} onPage={fun page -> ...} />
+let Pagination (total: int) (perPage: int option) (onPage: int -> unit) =
+    let page = state 1
+    let size = max 1 (defaultArg perPage 15)
+    let last = max 1 ((total + size - 1) / size)
+    let at = page |> max 1 |> min last
+    let first = max 1 (min (at - 2) (last - 4))
 
-    return (
-        <nav aria-label="Pagination" style="display:flex;align-items:center;gap:6px;font:13px ui-sans-serif,system-ui,sans-serif">
+    let show n =
+        page <- n
+        onPage n
+
+    <nav aria-label="Pagination" style="display:flex;align-items:center;gap:6px;font:13px ui-sans-serif,system-ui,sans-serif">
+        <button disabled={at <= 1} onClick={fun _ -> show (at - 1)} style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer">Prev</button>
+        {for n in first .. min last (first + 4) ->
             <button
-                disabled={cur <= 1}
-                onClick={() => { page = Math.Max(1, cur - 1); }}
-                style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer"
-            >Prev</button>
-            {map(pages, p => (
-                <button
-                    key={p}
-                    aria-current={eq(p, cur) ? "page" : null}
-                    onClick={() => { page = p; }}
-                    style={eq(p, cur)
-                        ? "padding:6px 11px;border:1px solid #512bd4;border-radius:6px;background:#512bd4;color:#fff;font-weight:700;cursor:pointer"
-                        : "padding:6px 11px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#0f172a;cursor:pointer"}
-                >{p}</button>
-            ))}
-            <button
-                disabled={cur >= lastPage}
-                onClick={() => { page = Math.Min(lastPage, cur + 1); }}
-                style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer"
-            >Next</button>
-        </nav>
-    );
-}
+                key={n}
+                aria-current={if n = at then Some "page" else None}
+                onClick={fun _ -> show n}
+                style={if n = at then "padding:6px 11px;border:1px solid #512bd4;border-radius:6px;background:#512bd4;color:#fff;font-weight:700;cursor:pointer"
+                       else "padding:6px 11px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#0f172a;cursor:pointer"}
+            >{n}</button>}
+        <button disabled={at >= last} onClick={fun _ -> show (at + 1)} style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer">Next</button>
+    </nav>

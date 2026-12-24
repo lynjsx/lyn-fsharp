@@ -227,7 +227,7 @@ public sealed partial class LynProject : IDisposable
     {
         var paths = DiscoverFiles();
         var code = Config.CodeFiles();
-        if (paths.Count == 0 && code.Count == 0)
+        if (paths.Count == 0 && code.Count == 0 && Host.Compiler is not { HasApp: true })
         {
             VersionHash = BrowserRuntime.Version();
             return;

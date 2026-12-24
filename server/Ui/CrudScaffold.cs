@@ -105,10 +105,10 @@ public static class CrudScaffold
         var columns = new StringBuilder();
         foreach (var f in fields)
         {
-            string nullable = f.Required ? "" : ", nullable: true";
+            string nullable = f.Required ? "" : ", nullable = true";
             columns.Append("\n            .").Append(f.Type switch
             {
-                "text" => $"Text(\"{f.Name}\", nullable: {(f.Required ? "false" : "true")})",
+                "text" => $"Text(\"{f.Name}\", nullable = {(f.Required ? "false" : "true")})",
                 "int" => $"Integer(\"{f.Name}\"{nullable})",
                 "bigint" => $"BigInt(\"{f.Name}\"{nullable})",
                 "float" => $"Float(\"{f.Name}\"{nullable})",
@@ -116,31 +116,30 @@ public static class CrudScaffold
                 _ => $"String(\"{f.Name}\"{nullable})"
             });
         }
-        return MigrationFile(cfg, name, $"=>\n        LynDb.Schema.Create(db, \"{table}\", t => t.Id(){columns}\n            .Timestamps());",
-            $"=>\n        LynDb.Schema.DropIfExists(db, \"{table}\");");
+        return MigrationFile(cfg, name, $"\n    Schema.create \"{table}\" (fun t ->\n        t.Id(){columns}\n            .Timestamps())", $"Schema.drop \"{table}\"");
     }
 
-    /// <summary>A new migration class in the project's migrations folder, named after the time so that it runs last.</summary>
+    /// <summary>A new migration in the project's migrations folder, named after the time so that it runs last.</summary>
     internal static string MigrationFile(LynConfig cfg, string name, string up, string down)
     {
         // Later than every migration there, also than one made in the same second
         var at = DateTime.UtcNow;
-        foreach (string f in LynConfig.FilesIn(cfg.MigrationsDir, "M*.cs"))
+        foreach (string f in LynConfig.FilesIn(cfg.MigrationsDir, "M*.fs"))
             if (Regex.Match(Path.GetFileName(f), @"\AM(\d{14})_") is { Success: true } m
                 && DateTime.TryParseExact(m.Groups[1].Value, "yyyyMMddHHmmss", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var last) && last.AddSeconds(1) > at)
                 at = last.AddSeconds(1);
         string cls = $"M{at.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture)}_{name}";
-        string file = Path.Combine(cfg.MigrationsDir, cls + ".cs");
+        string file = Path.Combine(cfg.MigrationsDir, cls + ".fs");
+        static string Body(string code) => code.StartsWith('\n') ? code : " " + code;
         UiKit.Write(file, $$"""
-            using LynServer.Db;
+            /// Run with `lynfs migrate`, undone with `lynfs migrate:rollback`.
+            module {{cls}}
 
-            /// <summary>Run with `lynfs migrate`, undone with `lynfs migrate:rollback`.</summary>
-            public sealed class {{cls}} : LynDb.IMigration
-            {
-                public void Up(LynDb.Conn db) {{up}}
+            open Lyn
 
-                public void Down(LynDb.Conn db) {{down}}
-            }
+            let up () ={{Body(up)}}
+
+            let down () ={{Body(down)}}
 
             """, false, null);
         return file;
@@ -149,7 +148,7 @@ public static class CrudScaffold
     /// <summary>Whether a migration of the app makes the table already: it hasn't run yet, or the table was dropped since.</summary>
     private static bool HasMigration(LynConfig cfg, string table)
     {
-        var creates = new Regex(@"Schema\s*\.\s*Create\(\s*(?:\w+\s*,\s*)?""" + table + @"""|CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?\W{0,2}" + table + @"\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var creates = new Regex(@"Schema\s*\.\s*create\s*\(?\s*""" + table + @"""|CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?\W{0,2}" + table + @"\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         return cfg.CodeFiles().Any(f => creates.IsMatch(File.ReadAllText(f)));
     }
 
@@ -235,273 +234,265 @@ public static class CrudScaffold
         _ => ""
     };
 
+    private static readonly HashSet<string> Words = new(("abstract and as assert base begin class const default delegate do done downcast downto elif else end exception extern false finally fixed for fun function global if in inherit inline interface internal lazy let match member module mutable namespace new not null of open or override private public rec return select sig static struct then to true try type upcast use val void when while with yield"
+        + " atomic break checked component constraint constructor continue event external include mixin parallel process protected pure sealed tailcall trait virtual").Split(' '), StringComparer.Ordinal);
+
+    /// <summary>A name as F# writes it: one of its own words stands in ``double backticks``.</summary>
+    internal static string Word(string name) => Words.Contains(name) ? $"``{name}``" : name;
+
+    /// <summary>The field's type in a record.</summary>
+    internal static string TypeOf(Field f) => f.Type switch { "int" or "bigint" => "int64", "float" => "float", "bool" => "bool", _ => "string" } + (f.Required || f.Type == "bool" ? "" : " option");
+
     private static string Render(string singular, string plural, string table, string key, string component, List<Field> fields, List<(string Name, bool Needed)> keptOff, bool scrolling, bool auth, string? route)
     {
         // Text columns can be searched on every database; a LIKE on a number is an error on PostgreSQL
-        var searched = fields.Any(f => f.IsText) ? fields.Where(f => f.IsText).ToList() : new();
-        string search = string.Concat(searched.Select((f, i) => $".{(i == 0 ? "Where" : "OrWhere")}(\"{f.Name}\", \"LIKE\", like)"));
-        string bools = string.Concat(fields.Where(f => f.Type == "bool").Select(f => $"    clean[\"{f.Name}\"] = listOf(\"1\", \"true\").Contains(lower(get(clean, \"{f.Name}\")));\n"));
-        string numbers = string.Concat(fields.Where(f => !f.IsText && f.Type != "bool" && !f.Required).Select(f => $"    if (str(get(clean, \"{f.Name}\")) == \"\") clean[\"{f.Name}\"] = null;\n"));
-        string columns = string.Join(",\n        ", fields.Select(f => $"dict(\"key\", \"{f.Name}\", \"label\", \"{f.Label}\")"));
-        string rules = string.Join(",\n        ", fields.Select(f => $"\"{f.Name}\", \"{Rule(f)}\""));
-        string sortable = string.Join(", ", fields.Select(f => f.Name).Prepend("id").Select(n => $"\"{n}\""));
-        // The page's own columns: what the browser gets of a row is what the page shows
-        string own = $".Select({sortable})";
+        string search = string.Concat(fields.Where(f => f.IsText).Select((f, i) => $".{(i == 0 ? "Where" : "OrWhere")}(\"{f.Name}\", \"LIKE\", like)"));
+        string sortable = string.Join("; ", fields.Select(f => f.Name).Prepend("id").Select(n => $"\"{n}\""));
         string note = keptOff.Count == 0 ? "" : $"    // Left out, as they hold secrets or rights: {string.Join(", ", keptOff.Select(c => c.Name + (c.Needed ? " (can't be empty)" : "")))}.\n"
-            + (keptOff.Any(c => c.Needed) ? "    // A new row needs a value for what can't be empty: set it here, as in clean[\"name\"] = value;\n" : "");
-        string Reload(string at) => $"var res = list{plural}(search, sortBy, sortDir, {at}, @PER_PAGE@); items = (List<Dict>)get(res, \"items\")!; total = toInt(get(res, \"total\")); page = toInt(get(res, \"page\")); lastPage = toInt(get(res, \"lastPage\"));";
-        string Sort(string by) => $"sortDir = eq(sortBy, {by}) && eq(sortDir, \"asc\") ? \"desc\" : \"asc\"; sortBy = {by}; {Reload("1")}";
-        string Arrow(string by) => $"{{eq(sortBy, {by}) ? (eq(sortDir, \"asc\") ? \" ▲\" : \" ▼\") : \"\"}}";
+            + (keptOff.Any(c => c.Needed) ? "    // A new row needs a value for what can't be empty: add it to the record below.\n" : "");
+        // What the form holds is text; the database gets the column's own kind of value
+        string Value(Field f)
+        {
+            string at = "form." + Word(f.Name);
+            string of = f.Type switch { "int" or "bigint" => "int64", "float" => "float", _ => "" };
+            return f.Type == "bool" ? at : f.Required ? (of == "" ? $"{at}.Trim()" : $"{of} ({at}.Trim())") : $"given {at}" + (of == "" ? "" : $" |> Option.map {of}");
+        }
+        string Typed(Field f) => f.Type == "bool" ? $"row.{Word(f.Name)}" : f.Required ? (f.IsText ? $"row.{Word(f.Name)}" : $"string row.{Word(f.Name)}")
+            : f.IsText ? $"row.{Word(f.Name)} |> Option.defaultValue \"\"" : $"(match row.{Word(f.Name)} with Some n -> string n | None -> \"\")";
+        string Shown(Field f) => f.Type == "bool" ? $"{{if row.{Word(f.Name)} then \"Yes\" else \"No\"}}" : $"{{row.{Word(f.Name)}}}";
+        string Lines(IEnumerable<string> of, int indent) => string.Join("\n" + new string(' ', indent), of);
+        string Head(string by, string label) => $"<th style=\"padding:10px 14px;text-align:left;cursor:pointer;color:#475569\" onClick={{fun _ -> sort \"{by}\"}}>{label}{{arrow \"{by}\"}}</th>";
+        string Input(Field f) => f.Type == "bool"
+            ? $"<label style=\"display:flex;align-items:center;gap:6px;font-size:13px;color:#334155\"><input type=\"checkbox\" name=\"{f.Name}\" checked={{form.{Word(f.Name)}}} onChange={{fun e -> form <- {{ form with {Word(f.Name)} = e.``checked`` }}}} />{f.Label}</label>"
+            : $"<label style=\"display:flex;flex-direction:column;gap:4px;font-size:12px;color:#334155\"><span>{f.Label}</span><input name=\"{f.Name}\" value={{form.{Word(f.Name)}}} onInput={{fun e -> form <- {{ form with {Word(f.Name)} = e.value }}}} style=\"padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font:13px inherit;background:#fff\" /></label>";
+        string guard = auth ? "[<Auth>]" : "[<Public>]", idType = key == "number" ? "int64" : "string";
+        string row = singular.EndsWith("Row", StringComparison.Ordinal) ? singular : singular + "Row";
+        string insert = "Db.insertRow (\"" + table + "\", " + (key == "number" ? "columns form" : key == "uuid" ? "{| columns form with id = Guid.NewGuid() |}" : "{| columns form with id = string (Guid.NewGuid()) |}") + ")";
 
-        return (Head + (scrolling ? VirtualBody : TableBody) + Tail)
+        return (Page + (scrolling ? VirtualBody : TableBody) + Tail)
             .Replace("@EDIT_AND_DELETE@", EditAndDelete)
-            .Replace("@SORT_ID@", Sort("\"id\"")).Replace("@SORT_KEY@", Sort("str(get(col, \"key\"))"))
-            .Replace("@ARROW_ID@", Arrow("\"id\"")).Replace("@ARROW_KEY@", Arrow("str(get(col, \"key\"))"))
-            .Replace("@RELOAD_1@", Reload("1")).Replace("@RELOAD@", Reload("page"))
-            .Replace("@RELOAD_PREV@", Reload("Math.Max(1, page - 1)")).Replace("@RELOAD_NEXT@", Reload("Math.Min(lastPage, page + 1)"))
-            .Replace("@TOP_STATE@", scrolling ? "    int top = state(0);\n" : "")
-            .Replace("@KEY@", key switch
-            {
-                "uuid" => "Guid.TryParse(id, out var guid) ? guid : Guid.Empty",
-                "text" => "id",
-                _ => "long.TryParse(id, out long number) ? number : 0"
-            })
-            .Replace("@NEW_ID@", key == "number" ? "" : $"    clean[\"id\"] = {(key == "uuid" ? "Guid.NewGuid()" : "Guid.NewGuid().ToString()")};\n")
-            .Replace("@CREATED@", key == "number" ? "long id = LynDb.Table(\"@TABLE@\").Insert(clean);\n    if (id == 0) throw new LynErrors.HttpError(\"The database didn't take this row\", 422);\n    return LynJson.Exact(LynDb.Table(\"@TABLE@\")@OWN@.Find(id));"
-                : "LynDb.Table(\"@TABLE@\").Insert(clean);\n    return LynJson.Exact(LynDb.Table(\"@TABLE@\")@OWN@.Find(clean[\"id\"]!)) ?? throw new LynErrors.HttpError(\"The database didn't take this row\", 422);")
-            .Replace("@OWN@", own).Replace("@LEFT_OUT@", note)
-            .Replace("@AUTH@", auth ? "[Auth]\n" : "").Replace("@ROUTE@", route is null ? "" : $"[Route(\"/{route}\")]\n")
-            .Replace("@CLEAN@", numbers + bools)
-            .Replace("@SEARCH@", searched.Count == 0 ? "" : $$"""
-                    if (trim(search) != "") {
-                        string like = "%" + trim(search) + "%";
-                        found{{search}};
-                        rows{{search}};
-                    }
-
-                """)
-            .Replace("@SORTABLE@", sortable).Replace("@COLUMNS@", columns).Replace("@RULES@", rules)
-            .Replace("@PER_PAGE@", (scrolling ? VirtualRows : PerPage).ToString(CultureInfo.InvariantCulture)).Replace("@MAX_PER_PAGE@", VirtualRows.ToString(CultureInfo.InvariantCulture))
-            .Replace("@ROW@", RowHeight.ToString(CultureInfo.InvariantCulture)).Replace("@WINDOW@", Window.ToString(CultureInfo.InvariantCulture))
+            .Replace("@FIELDS@", Lines(fields.Select(f => $"{Word(f.Name)}: {TypeOf(f)}"), 6))
+            .Replace("@TEXTS@", Lines(fields.Select(f => $"{Word(f.Name)}: {(f.Type == "bool" ? "bool" : "string")}"), 6))
+            .Replace("@EMPTY@", string.Join("; ", fields.Select(f => $"{Word(f.Name)} = {(f.Type == "bool" ? "false" : "\"\"")}")))
+            .Replace("@AS_FORM@", string.Join("; ", fields.Select(f => $"{Word(f.Name)} = {Typed(f)}")))
+            .Replace("@RULES@", string.Join("\n               ", fields.Where(f => f.Type != "bool").Select(f => $"\"{f.Name}\", form.{Word(f.Name)}, \"{Rule(f)}\"").DefaultIfEmpty("")))
+            .Replace("@VALUES@", Lines(fields.Select(f => $"{Word(f.Name)} = {Value(f)}"), 7))
+            .Replace("@GIVEN@", fields.Any(f => !f.Required && f.Type != "bool") ? "/// Nothing for a field that was left empty.\nlet private given (text: string) = if text.Trim() = \"\" then None else Some(text.Trim())\n\n" : "")
+            .Replace("@MATCHING@", search.Length == 0 ? "let matching (rows: DbQuery) = rows"
+                : "let like = \"%\" + search.Trim() + \"%\"\n    let matching (rows: DbQuery) = if search.Trim() = \"\" then rows else rows" + search)
+            .Replace("@INSERT@", key == "number" ? $"if {insert} = 0L then fail 422 \"The database didn't take this row\"" : insert + " |> ignore")
+            .Replace("@LEFT_OUT@", note).Replace("@SORTABLE@", sortable).Replace("@COLUMN_NAMES@", sortable.Replace("; ", ", "))
+            .Replace("@KEY_OF@", key == "uuid" ? "(match Guid.TryParse id with | true, g -> box g | _ -> box Guid.Empty)" : "box id")
+            .Replace("@ID@", idType).Replace("@NO_ID@", key == "number" ? "0L" : "\"\"")
+            .Replace("@TOP@", scrolling ? "    let top = state 0\n" : "")
+            .Replace("@OPEN@", key == "number" ? "" : "open System\n\n")
+            .Replace("@GUARD@", guard).Replace("@PAGE_GUARD@", auth ? "[<Auth>]\n" : "").Replace("@ROUTE@", route is null ? "" : $"[<Page \"/{route}\">]\n")
+            .Replace("@HEADS@", Lines(fields.Select(f => Head(f.Name, f.Label)).Prepend(Head("id", "ID")), 24))
+            .Replace("@CELLS@", Lines(fields.Select(f => $"<td style=\"padding:10px 14px\">{Shown(f)}</td>"), 28))
+            .Replace("@TITLES@", Lines(fields.Select(f => $"<div style=\"flex:1\">{f.Label}</div>"), 16))
+            .Replace("@BOXES@", Lines(fields.Select(f => $"<div style=\"flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap\">{Shown(f)}</div>"), 28))
+            .Replace("@INPUTS@", Lines(fields.Select(Input), 24))
+            .Replace("@PER_PAGE@", (scrolling ? VirtualRows : PerPage).ToString(CultureInfo.InvariantCulture))
+            .Replace("@ROWS@", RowHeight.ToString(CultureInfo.InvariantCulture)).Replace("@WINDOW@", Window.ToString(CultureInfo.InvariantCulture))
             .Replace("@SPAN@", (fields.Count + 2).ToString(CultureInfo.InvariantCulture))
-            .Replace("@PAGE@", component).Replace("@TABLE@", table).Replace("@PLURAL@", plural).Replace("@SINGULAR@", singular)
-            .Replace("@LOWER@", char.ToLowerInvariant(singular[0]) + singular[1..]);
+            .Replace("@PAGE@", component).Replace("@TABLE@", table).Replace("@PLURAL@", plural).Replace("@ROW@", row).Replace("@SINGULAR@", singular);
     }
 
-    private const string Head = """
-        private Dictionary<string, string> @LOWER@Rules() {
-            return stringMap(
-                @RULES@
-            );
-        }
+    private const string Page = """
+        @OPEN@/// A row of @TABLE@, as the page shows it.
+        type @ROW@ =
+            { id: @ID@
+              @FIELDS@ }
 
-        private Dict @LOWER@Input(Dict input) {
-            var clean = validate(input, @LOWER@Rules());
-        @CLEAN@    return clean;
-        }
+        /// What the form holds, as it was typed.
+        type @SINGULAR@Form =
+            { @TEXTS@ }
 
-        // The id as the table has it: a browser sends text.
-        private object @LOWER@Key(string id) {
-            return @KEY@;
-        }
+        type @PLURAL@Found = { items: @ROW@ list; total: int; page: int; lastPage: int }
 
-        // One page of @TABLE@: the rows that contain the search text, sorted by a column of the table. LynJson.Exact: whole
-        // numbers that a browser would round are texts there, an id too, and come back as they were.
-        @AUTH@public Dict list@PLURAL@(string search = "", string sortBy = "id", string sortDir = "desc", int page = 1, int perPage = @PER_PAGE@) {
-            string by = listOf(@SORTABLE@).Contains(sortBy) ? sortBy : "id";
-            int size = Math.Max(1, Math.Min(@MAX_PER_PAGE@, perPage));
-            var found = LynDb.Table("@TABLE@");
-            var rows = LynDb.Table("@TABLE@")@OWN@;
-        @SEARCH@    int total = (int)found.Count();
-            int lastPage = Math.Max(1, ceilDiv(total, size));
-            int at = Math.Max(1, Math.Min(lastPage, page));
-            return dict("items", LynJson.Exact(rows.OrderBy(by, eq(lower(sortDir), "asc") ? "ASC" : "DESC").Limit(size).Offset((at - 1) * size).Get()),
-                "total", total, "page", at, "lastPage", lastPage);
-        }
+        @GIVEN@/// Checks what was typed, and makes the columns of it.
+        let private columns (form: @SINGULAR@Form) =
+            validate [ @RULES@ ]
+        @LEFT_OUT@    {| @VALUES@ |}
 
-        @AUTH@[RateLimit(60, 60)]
-        public Dict? create@SINGULAR@(Dict input) {
-            var clean = @LOWER@Input(input);
-        @LEFT_OUT@@NEW_ID@    @CREATED@
-        }
+        let private key (id: @ID@) : obj = @KEY_OF@
 
-        @AUTH@[RateLimit(60, 60)]
-        public Dict? update@SINGULAR@(string id, Dict input) {
-            int changed = LynDb.Table("@TABLE@").Where("id", @LOWER@Key(id)).Update(@LOWER@Input(input));
-            var row = LynDb.Table("@TABLE@")@OWN@.Where("id", @LOWER@Key(id)).First() ?? throw new LynErrors.HttpError("This row is gone", 404);
-            if (changed == 0) throw new LynErrors.HttpError("The database didn't take this change", 422);
-            return LynJson.Exact(row);
-        }
+        /// One page of @TABLE@: the rows that contain the search text, sorted by one of the columns.
+        [<Rpc>]
+        @GUARD@
+        let list@PLURAL@ (search: string) (sortBy: string) (descending: bool) (page: int) : @PLURAL@Found =
+            let by = if List.contains sortBy [ @SORTABLE@ ] then sortBy else "id"
+            @MATCHING@
+            let total = int ((matching (Db.table "@TABLE@")).Count())
+            let lastPage = max 1 ((total + @PER_PAGE@ - 1) / @PER_PAGE@)
+            let at = page |> max 1 |> min lastPage
+            let rows = (matching (Db.table "@TABLE@")).Select(@COLUMN_NAMES@).OrderBy(by, (if descending then "DESC" else "ASC"))
+            { items = Db.read<@ROW@> (rows.Limit(@PER_PAGE@).Offset((at - 1) * @PER_PAGE@).Get()); total = total; page = at; lastPage = lastPage }
 
-        @AUTH@[RateLimit(60, 60)]
-        public bool delete@SINGULAR@(string id) {
-            if (LynDb.Table("@TABLE@").Where("id", @LOWER@Key(id)).Delete() == 0) throw new LynErrors.HttpError("This row is gone, or the database keeps it", 404);
-            return true;
-        }
+        [<Rpc>]
+        @GUARD@
+        [<RateLimit(60, 60)>]
+        let create@SINGULAR@ (form: @SINGULAR@Form) : unit =
+            @INSERT@
 
-        @ROUTE@@AUTH@public LynNode @PAGE@() {
-            Page.title("@PLURAL@");
-            var columns = new List<Dict> {
-                @COLUMNS@
-            };
-            var first = list@PLURAL@();
-            var items = state((List<Dict>)get(first, "items")!);
-            int total = state(toInt(get(first, "total")));
-            int page = state(1);
-            int lastPage = state(toInt(get(first, "lastPage")));
-            string search = state("");
-            string sortBy = state("id");
-            string sortDir = state("desc");
-            bool showForm = state(false);
-            string editingId = state("");
-            var draft = state(new Dict());
-            string error = state("");
-        @TOP_STATE@
-            return (
-                <main style="max-width:1040px;margin:32px auto;padding:0 16px;font:14px/1.5 ui-sans-serif,system-ui,sans-serif">
-                    <section style="border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;background:#fff;color:#0f172a">
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 16px;border-bottom:1px solid #e2e8f0;background:#f8fafc">
-                            <h1>@PLURAL@</h1>
-                            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-                                <input
-                                    type="search"
-                                    value={search}
-                                    placeholder="Search @PLURAL@..."
-                                    onInput={e => { search = e.target.value; @RELOAD_1@ }}
-                                    style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;font:13px inherit;min-width:200px"
-                                />
-                                <button
-                                    onClick={() => { editingId = ""; draft = new Dict(); error = ""; showForm = true; }}
-                                    style="padding:7px 13px;border:none;border-radius:6px;background:#512bd4;color:#fff;font-weight:600;cursor:pointer"
-                                >+ New @SINGULAR@</button>
-                            </div>
+        [<Rpc>]
+        @GUARD@
+        [<RateLimit(60, 60)>]
+        let update@SINGULAR@ (id: @ID@) (form: @SINGULAR@Form) : unit =
+            if not ((Db.table "@TABLE@").Where("id", key id).Exists()) then fail 404 "This row is gone"
+            Db.updateRow ("@TABLE@", key id, columns form) |> ignore
+
+        [<Rpc>]
+        @GUARD@
+        [<RateLimit(60, 60)>]
+        let delete@SINGULAR@ (id: @ID@) : unit =
+            if Db.deleteRow ("@TABLE@", key id) = 0 then fail 404 "This row is gone, or the database keeps it"
+
+        @ROUTE@@PAGE_GUARD@let @PAGE@ () =
+            let empty: @SINGULAR@Form = { @EMPTY@ }
+            let first = list@PLURAL@ "" "id" true 1
+            let found = state first
+            let search = state ""
+            let sortBy = state "id"
+            let descending = state true
+            let form = state empty
+            let editing = state @NO_ID@
+            let opened = state false
+            let error = state ""
+        @TOP@    Page.title "@PLURAL@"
+
+            let reload page = found <- list@PLURAL@ search sortBy descending page
+
+            let sort column =
+                descending <- sortBy = column && not descending
+                sortBy <- column
+                reload 1
+
+            let edit (row: @ROW@) =
+                form <- { @AS_FORM@ }
+                editing <- row.id
+                error <- ""
+                opened <- true
+
+            let add () =
+                form <- empty
+                editing <- @NO_ID@
+                error <- ""
+                opened <- true
+
+            let save () =
+                try
+                    if editing = @NO_ID@ then create@SINGULAR@ form else update@SINGULAR@ editing form
+                    opened <- false
+                    error <- ""
+                    reload found.page
+                with e -> error <- e.Message
+
+            let remove (row: @ROW@) =
+                try
+                    delete@SINGULAR@ row.id
+                    error <- ""
+                with e -> error <- e.Message
+                reload found.page
+
+            let arrow column = if sortBy <> column then "" elif descending then " ▼" else " ▲"
+
+            <main style="max-width:1040px;margin:32px auto;padding:0 16px;font:14px/1.5 ui-sans-serif,system-ui,sans-serif">
+                <section style="border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;background:#fff;color:#0f172a">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 16px;border-bottom:1px solid #e2e8f0;background:#f8fafc">
+                        <h1>@PLURAL@</h1>
+                        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                            <input
+                                type="search"
+                                value={search}
+                                placeholder="Search @PLURAL@..."
+                                onInput={fun e ->
+                                    search <- e.value
+                                    reload 1}
+                                style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;font:13px inherit;min-width:200px"
+                            />
+                            <button class="new" onClick={fun _ -> add ()} style="padding:7px 13px;border:none;border-radius:6px;background:#512bd4;color:#fff;font-weight:600;cursor:pointer">+ New @SINGULAR@</button>
                         </div>
+                    </div>
 
-                        {showForm ? (
-                            <div style="padding:14px 16px;border-bottom:1px solid #e2e8f0;background:#f5f3ff">
-                                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-                                    <strong>{editingId != "" ? "Edit @SINGULAR@ #" + editingId : "New @SINGULAR@"}</strong>
-                                    <button aria-label="Close" onClick={() => { showForm = false; error = ""; }} style="background:none;border:none;cursor:pointer;color:#64748b">✕</button>
-                                </div>
-                                {error != "" ? <p role="alert" style="color:#b91c1c;margin:0 0 8px;font-size:13px">{error}</p> : null}
-                                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:12px">
-                                    {map(columns, col => (
-                                        <label key={get(col, "key")} style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#334155">
-                                            <span>{get(col, "label")}</span>
-                                            <input
-                                                name={get(col, "key")}
-                                                value={str(get(draft, get(col, "key")))}
-                                                onInput={e => { draft = withKey(draft, str(get(col, "key")), e.target.value); }}
-                                                style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font:13px inherit;background:#fff"
-                                            />
-                                        </label>
-                                    ))}
-                                </div>
-                                <div style="display:flex;gap:8px">
-                                    <button
-                                        onClick={() => {
-                                            try {
-                                                if (editingId != "") { update@SINGULAR@(editingId, draft); }
-                                                else { create@SINGULAR@(draft); }
-                                                @RELOAD@
-                                                showForm = false;
-                                                error = "";
-                                            } catch (Exception ex) {
-                                                error = ex.Message;
-                                            }
-                                        }}
-                                        style="padding:7px 14px;border:none;border-radius:6px;background:#512bd4;color:#fff;font-weight:600;cursor:pointer"
-                                    >Save</button>
-                                    <button onClick={() => { showForm = false; error = ""; }} style="padding:7px 12px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer">Cancel</button>
-                                </div>
+                    {if opened then
+                        <form onSubmit={fun _ -> save ()} style="padding:14px 16px;border-bottom:1px solid #e2e8f0;background:#f5f3ff">
+                            <strong>{if editing = @NO_ID@ then "New @SINGULAR@" else $"Edit @SINGULAR@ #{editing}"}</strong>
+                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:10px 0 12px">
+                                @INPUTS@
                             </div>
-                        ) : null}
-                        {!showForm && error != "" ? <p role="alert" style="color:#b91c1c;margin:10px 16px;font-size:13px">{error}</p> : null}
+                            <button style="padding:7px 14px;border:none;border-radius:6px;background:#512bd4;color:#fff;font-weight:600;cursor:pointer">Save</button>
+                            {" "}<button type="button" onClick={fun _ -> opened <- false} style="padding:7px 12px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer">Cancel</button>
+                        </form>}
+                    {if error <> "" then <p role="alert" style="color:#b91c1c;margin:10px 16px;font-size:13px">{error}</p>}
 
         """;
 
     private const string EditAndDelete = """
-        <button onClick={() => { editingId = str(get(row, "id")); draft = row; error = ""; showForm = true; }} style="padding:4px 9px;border:1px solid #cbd5e1;border-radius:5px;background:#fff;cursor:pointer;margin-right:6px">Edit</button>
-                                                <button onClick={() => { error = ""; try { delete@SINGULAR@(str(get(row, "id"))); } catch (Exception ex) { error = ex.Message; } @RELOAD@ }} style="padding:4px 9px;border:1px solid #fecdd3;border-radius:5px;background:#fff1f2;color:#be123c;cursor:pointer">Delete</button>
+        <button onClick={fun _ -> edit row} style="padding:4px 9px;border:1px solid #cbd5e1;border-radius:5px;background:#fff;cursor:pointer;margin-right:6px">Edit</button>
+                                            <button onClick={fun _ -> remove row} style="padding:4px 9px;border:1px solid #fecdd3;border-radius:5px;background:#fff1f2;color:#be123c;cursor:pointer">Delete</button>
         """;
 
     private const string TableBody = """
-                        <div style="overflow-x:auto">
-                            <table style="width:100%;border-collapse:collapse;font-size:13px">
-                                <thead>
-                                    <tr style="background:#f8fafc;border-bottom:1px solid #e2e8f0">
-                                        <th onClick={() => { @SORT_ID@ }} style="padding:10px 14px;text-align:left;cursor:pointer;color:#475569">ID@ARROW_ID@</th>
-                                        {map(columns, col => (
-                                            <th key={get(col, "key")} onClick={() => { @SORT_KEY@ }} style="padding:10px 14px;text-align:left;cursor:pointer;color:#475569">{get(col, "label")}@ARROW_KEY@</th>
-                                        ))}
-                                        <th style="padding:10px 14px;text-align:right;color:#475569">Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {size(items) == 0
-                                        ? <tr><td colspan={@SPAN@} style="padding:24px;text-align:center;color:#64748b">No @PLURAL@ found.</td></tr>
-                                        : map(items, row => (
-                                            <tr key={get(row, "id")} style="border-bottom:1px solid #f1f5f9">
-                                                <td style="padding:10px 14px;color:#64748b">#{get(row, "id")}</td>
-                                                {map(columns, col => (
-                                                    <td key={get(col, "key")} style="padding:10px 14px">{str(get(row, get(col, "key")))}</td>
-                                                ))}
-                                                <td style="padding:10px 14px;text-align:right;white-space:nowrap">
-                                                @EDIT_AND_DELETE@
-                                                </td>
-                                            </tr>
-                                        ))}
-                                </tbody>
-                            </table>
-                        </div>
+                    <div style="overflow-x:auto">
+                        <table style="width:100%;border-collapse:collapse;font-size:13px">
+                            <thead>
+                                <tr style="background:#f8fafc;border-bottom:1px solid #e2e8f0">
+                                    @HEADS@
+                                    <th style="padding:10px 14px;text-align:right;color:#475569">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {for row in found.items ->
+                                    <tr key={row.id} style="border-bottom:1px solid #f1f5f9">
+                                        <td style="padding:10px 14px;color:#64748b">#{row.id}</td>
+                                        @CELLS@
+                                        <td style="padding:10px 14px;text-align:right;white-space:nowrap">
+                                            @EDIT_AND_DELETE@
+                                        </td>
+                                    </tr>}
+                                {if found.items.IsEmpty then <tr><td colspan="@SPAN@" style="padding:24px;text-align:center;color:#64748b">No @PLURAL@ found.</td></tr>}
+                            </tbody>
+                        </table>
+                    </div>
 
-                        <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-top:1px solid #e2e8f0;background:#f8fafc;font-size:13px">
-                            <span style="color:#64748b">{total} total</span>
-                            <div style="display:flex;gap:8px;align-items:center">
-                                <button disabled={page <= 1} onClick={() => { @RELOAD_PREV@ }} style="padding:5px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer">Prev</button>
-                                <span>Page <strong>{page}</strong> / {lastPage}</span>
-                                <button disabled={page >= lastPage} onClick={() => { @RELOAD_NEXT@ }} style="padding:5px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer">Next</button>
-                            </div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-top:1px solid #e2e8f0;background:#f8fafc;font-size:13px">
+                        <span style="color:#64748b">{found.total} total</span>
+                        <div style="display:flex;gap:8px;align-items:center">
+                            <button disabled={found.page <= 1} onClick={fun _ -> reload (found.page - 1)} style="padding:5px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer">Prev</button>
+                            <span>Page <strong>{found.page}</strong> / {found.lastPage}</span>
+                            <button disabled={found.page >= found.lastPage} onClick={fun _ -> reload (found.page + 1)} style="padding:5px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer">Next</button>
                         </div>
+                    </div>
 
         """;
 
     private const string VirtualBody = """
-                        <div style="display:flex;padding:8px 14px;border-bottom:1px solid #e2e8f0;background:#f8fafc;font-weight:600;color:#475569;font-size:13px">
-                            <div style="width:64px">ID</div>
-                            {map(columns, col => (
-                                <div key={get(col, "key")} style="flex:1">{get(col, "label")}</div>
-                            ))}
-                            <div style="width:150px;text-align:right">{total} total</div>
-                        </div>
-                        <div
-                            onScroll={e => { top = toInt(e.target.scrollTop / @ROW@); }}
-                            style="height:420px;overflow-y:auto;position:relative"
-                        >
-                            <div style={"height:" + (size(items) * @ROW@) + "px;position:relative"}>
-                                <div style={"transform:translateY(" + (Math.Max(0, top - 5) * @ROW@) + "px)"}>
-                                    {map(slice(items, Math.Max(0, top - 5), Math.Max(0, top - 5) + @WINDOW@), row => (
-                                        <div key={get(row, "id")} style="height:@ROW@px;box-sizing:border-box;display:flex;align-items:center;padding:0 14px;border-bottom:1px solid #f1f5f9;font-size:13px">
-                                            <div style="width:64px;color:#64748b">#{get(row, "id")}</div>
-                                            {map(columns, col => (
-                                                <div key={get(col, "key")} style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{str(get(row, get(col, "key")))}</div>
-                                            ))}
-                                            <div style="width:150px;text-align:right">
-                                                @EDIT_AND_DELETE@
-                                            </div>
+                    <div style="display:flex;padding:8px 14px;border-bottom:1px solid #e2e8f0;background:#f8fafc;font-weight:600;color:#475569;font-size:13px">
+                        <div style="width:64px">ID</div>
+                        @TITLES@
+                        <div style="width:150px;text-align:right">{found.total} total</div>
+                    </div>
+                    <div class="rows" onScroll={fun e -> top <- max 0 (e.target.scrollTop / @ROWS@ - 5)} style="height:420px;overflow-y:auto;position:relative">
+                        <div style={$"height:{found.items.Length * @ROWS@}px;position:relative"}>
+                            <div style={$"transform:translateY({top * @ROWS@}px)"}>
+                                {for row in found.items |> List.skip (min top found.items.Length) |> List.truncate @WINDOW@ ->
+                                    <div key={row.id} style="height:@ROWS@px;box-sizing:border-box;display:flex;align-items:center;padding:0 14px;border-bottom:1px solid #f1f5f9;font-size:13px">
+                                        <div style="width:64px;color:#64748b">#{row.id}</div>
+                                        @BOXES@
+                                        <div style="width:150px;text-align:right">
+                                            @EDIT_AND_DELETE@
                                         </div>
-                                    ))}
-                                </div>
+                                    </div>}
                             </div>
                         </div>
+                    </div>
 
         """;
 
     private const string Tail = """
-                    </section>
-                </main>
-            );
-        }
+                </section>
+            </main>
 
         """;
 }

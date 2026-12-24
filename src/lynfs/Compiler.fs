@@ -38,22 +38,6 @@ let references (moreIn: string list) : string list =
       for d in moreIn do
           if Directory.Exists d then yield! Directory.GetFiles(d, "*.dll") ]
 
-/// The app's assembly, which can go away again when the next one takes its place.
-type private AppContext(folders: string list) =
-    inherit AssemblyLoadContext("lyn-app", true)
-    override _.Load name =
-        match AssemblyLoadContext.Default.Assemblies |> Seq.tryFind (fun a -> a.GetName().Name = name.Name) with
-        | Some a -> a
-        | None ->
-            match folders |> List.map (fun d -> Path.Combine(d, name.Name + ".dll")) |> List.tryFind File.Exists with
-            | Some f -> AssemblyLoadContext.Default.LoadFromAssemblyPath f
-            | None -> null
-
-let load (folders: string list) (bytes: byte[]) : Assembly * AssemblyLoadContext =
-    let context = AppContext folders
-    use s = new MemoryStream(bytes)
-    context.LoadFromStream s, context
-
 /// What F# says, with a hint where Lyn's rules are the reason.
 let private friendly (u: Unit1) (all: Unit1 list) (d: FSharpDiagnostic) (pos: int) : string =
     let m = words d.Message
@@ -395,14 +379,18 @@ type HostCompiler() =
             raiseAll errors
             List.ofSeq out, written |> List.map (fun (u, o, p) -> p, o, u))
 
+    /// For lynfs build: no name of a folder of this computer in what comes out.
+    member val Final = false with get, set
+
     static member val Flags = [| "--noframework"; "--targetprofile:netcore"; "--target:library"; "--simpleresolution"; "--nowarn:25,64,1182,3370,57,20,26"; "--langversion:latest"; "--define:LYN" |]
 
     /// The app's own assembly, as bytes.
-    member _.Build(config: LynConfig, made: Made list) : byte[] =
+    member x.Build(config: LynConfig, made: Made list) : byte[] =
         let folder = Path.Combine(config.CacheDir, "fsharp", "run")
         let paths = made |> List.map (fun m -> (let p = Path.Combine(folder, m.Unit.Module + ".fs") in write p m.Written; p))
         let dll = Path.Combine(folder, "app.dll")
-        let args = [| yield "fsc.exe"; yield "-o:" + dll; yield! HostCompiler.Flags; yield "--debug:embedded"; yield "--optimize+"; yield "--crossoptimize-"
+        let args = [| yield "fsc.exe"; yield "-o:" + dll; yield! HostCompiler.Flags; yield "--debug:embedded"; if x.Final then yield $"--pathmap:{folder}=app,{config.Root}/="
+                      yield "--optimize+"; yield "--crossoptimize-"
                       for r in references [ Path.Combine(config.Root, "lib") ] do yield "-r:" + r
                       yield! paths |]
         let diagnostics, failure = checker.Value.Compile args |> Async.RunSynchronously
@@ -416,7 +404,9 @@ type HostCompiler() =
         File.ReadAllBytes dll
 
     interface IHostCompiler with
+        member _.HasApp = false
         member _.ComponentNames(source, file) =
+            let file = Path.GetFullPath file
             let u = read (Path.GetDirectoryName file) file source
             List(u.Functions |> List.filter (fun f -> f.Capital && not f.Groups.IsEmpty) |> List.map _.Name)
         member x.Show(config, path, js) =
@@ -434,5 +424,5 @@ type HostCompiler() =
             else
                 let bytes = x.Build(config, made)
                 if not (isNull inspect) then inspect.Invoke bytes
-                let assembly, context = load [ Path.Combine(config.Root, "lib") ] bytes
+                let assembly, context = Loading.load [ Path.Combine(config.Root, "lib") ] bytes
                 HostBuild(Files = compiled, Assembly = assembly, LoadContext = context)

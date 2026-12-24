@@ -44,6 +44,8 @@ public sealed class HostBuild
 /// <summary>The compiler of the app's language. An app that lynfs build made has none: it comes with what was compiled.</summary>
 public interface IHostCompiler
 {
+    /// <summary>Whether it has the whole app without its sources, as in a folder that lynfs build made.</summary>
+    bool HasApp { get; }
     /// <summary>The components that one file on its own defines; throws the compiler's error when it can't be read.</summary>
     List<string> ComponentNames(string source, string file);
     /// <summary>What it makes of one file: F#, or the browser's JavaScript.</summary>
