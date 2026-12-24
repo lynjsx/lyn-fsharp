@@ -1,0 +1,17 @@
+[<Page "/jobs">]
+[<Auth>]
+let Jobs () =
+    let failed = Queue.failed ()
+    Page.title "Background jobs · SprintFlow"
+
+    <div class="page">
+        <header class="page-head"><div><h1>Background jobs</h1><p class="muted">Exports are written here. <code>lynfs queue:work</code> runs them in a process of their own.</p></div></header>
+        <div class="kpi-strip">
+            {for name, count in Queue.counts () -> <div class="kpi-card"><div class="kpi-label">{name}</div><div class="kpi-val">{count}</div></div>}
+        </div>
+        <section class="panel">
+            <h2>Failed</h2>
+            {if failed.IsEmpty then <p class="small muted">None.</p>}
+            {for job in failed -> <div class="cron-row"><strong>{job.text "name"}</strong><span class="small text-danger">{job.text "error"}</span></div>}
+        </section>
+    </div>

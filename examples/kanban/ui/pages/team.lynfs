@@ -1,0 +1,60 @@
+open Numbers
+open People
+
+/// A form that only admins see; the server asks again who it is.
+let NewPerson () =
+    let name = state ""
+    let email = state ""
+    let role = state "member"
+    let password = state ""
+    let problems = state (Map.empty: Map<string, string>)
+    let toast = context "toast" ""
+
+    let add () =
+        try
+            addPerson name email role password
+            toast <- $"{name} can sign in now."
+            name <- ""
+            email <- ""
+            password <- ""
+            problems <- Map.empty
+        with e ->
+            let found = fieldErrors e
+            problems <- if found.IsEmpty then Map.ofList [ "name", e.Message ] else found
+
+    let problem (field: string) = problems |> Map.tryFind field |> Option.defaultValue ""
+
+    <form class="panel new-person" onSubmit={fun _ -> add ()}>
+        <h2>New account</h2>
+        <div class="form-grid-2">
+            <label class="field"><span>Name</span><input type="text" value={name} onInput={fun e -> name <- e.value} />{if problem "name" <> "" then <small class="text-danger">{problem "name"}</small>}</label>
+            <label class="field"><span>Email</span><input type="email" value={email} onInput={fun e -> email <- e.value} />{if problem "email" <> "" then <small class="text-danger">{problem "email"}</small>}</label>
+            <label class="field"><span>Role</span><select value={role} onChange={fun e -> role <- e.value}><option value="member">Member</option><option value="lead">Lead</option><option value="admin">Admin</option></select></label>
+            <label class="field"><span>Password</span><input type="password" autocomplete="new-password" value={password} onInput={fun e -> password <- e.value} />{if problem "password" <> "" then <small class="text-danger">{problem "password"}</small>}</label>
+        </div>
+        <div><button class="btn btn-primary">Add</button></div>
+    </form>
+
+[<Page "/team">]
+[<Auth>]
+let Team () =
+    Page.title "Team · SprintFlow"
+
+    <div class="page">
+        <header class="page-head"><div><h1>Team</h1><p class="muted">Points of the running sprints, against what everybody has room for</p></div></header>
+        <div class="team-grid">
+            {for load in loads () ->
+                let p = load.person
+                <section class="panel">
+                    <div class="row-gap">
+                        <div class="avatar" style={$"background:{p.color}"}>{initials p.name}</div>
+                        <div><strong>{p.name}</strong><div class="small muted">{p.title}</div></div>
+                    </div>
+                    <div class="util-bar-wrap">
+                        <div class="row-between small"><span>{load.points} of {p.capacity} points</span><span>{load.tasks} {if load.tasks = 1 then "task" else "tasks"}</span></div>
+                        <div class="progress-track"><div class={if load.points > p.capacity then "progress-fill fill-danger" else "progress-fill"} style={$"width:{min 100 (load.points * 100 / p.capacity)}%%"}></div></div>
+                    </div>
+                </section>}
+        </div>
+        {if isAllowed "users.manage" then <NewPerson />}
+    </div>

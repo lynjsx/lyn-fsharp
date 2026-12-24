@@ -1,0 +1,22 @@
+open Shop
+
+let ProductView (product: Product) =
+    let quantity = state 1
+    let cart = context "cart" (Map.empty: Map<string, int>)
+    Page.title product.name
+
+    let inCart = cart |> Map.tryFind product.sku |> Option.defaultValue 0
+
+    <article>
+        <h1>{product.name}</h1>
+        <p>{product.about}</p>
+        <p>
+            <button onClick={fun _ -> if quantity > 1 then quantity <- quantity - 1}>-</button>
+            {" "}<b>{quantity}</b>{" "}
+            <button onClick={fun _ -> quantity <- quantity + 1}>+</button>
+            {" "}{money product.price} each{if quantity > 1 then $", {money (product.price * quantity)} together" else ""}
+            {" "}<button class="add" onClick={fun _ -> cart <- cart |> Map.add product.sku (inCart + quantity)}>Add to cart</button>
+        </p>
+        {if inCart > 0 then <p class="in-cart">{inCart} in your cart</p>}
+        <p><a href="/products">Back to products</a></p>
+    </article>

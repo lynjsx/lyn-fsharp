@@ -1,0 +1,37 @@
+open People
+
+/// Who is signed in, and in a demo the other accounts to take.
+let SidebarControls (me: Person) (others: Person list) =
+    let opened = state false
+    let toast = context "toast" ""
+
+    let take id =
+        try
+            switchUser id
+            Browser.visit "/"
+        with e -> toast <- e.Message
+
+    let leave () =
+        signOutUser ()
+        Browser.visit "/login"
+
+    <div class="persona-box">
+        <div class="persona-row">
+            <div class="avatar" style={$"background:{me.color}"}>{initials me.name}</div>
+            <div class="persona-meta">
+                <div class="persona-name">{me.name}</div>
+                <div class="persona-role">{me.title}</div>
+            </div>
+        </div>
+        <div class="persona-actions">
+            {if not others.IsEmpty then <button type="button" class="btn btn-sm btn-ghost" onClick={fun _ -> opened <- not opened}>{if opened then "Close" else "Switch"}</button>}
+            <button type="button" class="btn btn-sm btn-ghost" onClick={fun _ -> leave ()}>Sign out</button>
+        </div>
+        {if opened then
+            <div class="persona-list">
+                {for p in others ->
+                    <button key={p.id} type="button" class={if p.id = me.id then "persona-opt current" else "persona-opt"} onClick={fun _ -> take p.id}>
+                        <span>{p.name}</span><span class="muted">{p.role}</span>
+                    </button>}
+            </div>}
+    </div>

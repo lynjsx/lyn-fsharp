@@ -1,0 +1,15 @@
+{
+  "name": "Kanban",
+  "sources": ["ui"],
+  "pages": "ui/pages",
+  "components": "ui/components",
+  "extension": "lynfs",
+  "public": "public",
+  "cache": ".lyn-cache",
+  "navigation": "mpa",
+  "bootstrap": "app/AppSetup.fs",
+  "database": "database/app.sqlite",
+  "migrations": "database/migrations",
+  "login_path": "/login",
+  "port": 8080
+}

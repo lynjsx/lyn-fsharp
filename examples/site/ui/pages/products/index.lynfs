@@ -1,0 +1,24 @@
+open Shop
+
+let Products () =
+    let q = (Page.query "q").Trim()
+    let found = catalog |> List.filter (fun p -> p.name.ToLowerInvariant().Contains(q.ToLowerInvariant()))
+    let list = if Page.query "sort" = "price" then found |> List.sortBy _.price else found |> List.sortBy _.name
+    let search = if q = "" then "" else "q=" + urlEncode q
+    Page.title (if q = "" then "Products" else $"Products matching {q}")
+
+    <section>
+        <h1>Products</h1>
+        <div class="tabs">
+            <a href={$"/products?{search}"}>By name</a>
+            <a href={$"/products?sort=price&{search}"}>By price</a>
+        </div>
+        <ul class="products">
+            {for product in list ->
+                <li>
+                    <a href={$"/products/{product.sku}"}>{product.name}</a>
+                    <span>{money product.price}</span>
+                </li>}
+        </ul>
+        {if list.IsEmpty then <p>No products match “{q}”.</p>}
+    </section>

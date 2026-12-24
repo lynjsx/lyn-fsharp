@@ -37,6 +37,12 @@ module Queue =
     /// Does the next job here and now, as a small app without a worker may.
     let workNext () : unit = LynQueue.WorkNext() |> ignore
 
+    /// How many jobs wait, run, are done and failed.
+    let counts () : (string * int) list = [ for kv in LynQueue.Stats() do match kv.Value with :? int as n -> kv.Key, n | :? int64 as n -> kv.Key, int n | _ -> () ]
+
+    /// The jobs that failed: name, error, attempts.
+    let failed () : Row list = LynQueue.Failed() |> Seq.map Row |> List.ofSeq
+
 /// What runs at its time: `lynfs schedule:work` runs it, or `lynfs schedule:run` once a minute from the system's cron.
 module Schedule =
     /// As cron writes times: `Schedule.cron "report" "0 7 * * 1" (fun () -> ...)`
@@ -47,6 +53,9 @@ module Schedule =
     let dailyAt (name: string) (time: string) (work: unit -> unit) : unit = LynSchedule.DailyAt(name, time, Action work) |> ignore
     /// Once a week; Sunday is 0.
     let weekly (name: string) (day: int) (time: string) (work: unit -> unit) : unit = LynSchedule.Weekly(name, day, time, Action work) |> ignore
+
+    /// The name and the time of everything that is planned.
+    let tasks () : (string * string) list = [ for t in LynSchedule.Tasks() -> t.Name, t.Expression ]
 
 /// Tables, for migrations: the same words make them in SQLite, PostgreSQL, MySQL and SQL Server.
 module Schema =

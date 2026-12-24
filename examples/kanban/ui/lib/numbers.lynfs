@@ -1,0 +1,85 @@
+module Numbers
+
+open People
+open Tasks
+
+type Sprint = { id: int; name: string; goal: string; starts: string; ends: string; status: string; total: int; finished: int }
+type Share = { name: string; count: int; percent: int }
+type Day = { day: string; remaining: int; total: int }
+type Event = { id: int; who: string; what: string; at: string }
+type Load = { person: Person; points: int; tasks: int }
+
+let sprintsOf (project: int) : Sprint list =
+    Db.query ("""SELECT s.id, s.name, s.goal, s.starts, s.ends, s.status, coalesce(sum(t.points), 0) AS total, coalesce(sum(CASE WHEN c.done = 1 THEN t.points END), 0) AS finished
+        FROM sprints s LEFT JOIN tasks t ON t.sprint_id = s.id LEFT JOIN columns c ON c.id = t.column_id WHERE s.project_id = ? GROUP BY s.id ORDER BY s.starts DESC""", project)
+
+[<Rpc>]
+[<Permission "sprints.manage">]
+let setSprint (id: int) (status: string) : Sprint list =
+    if not (List.contains status [ "active"; "finished" ]) then fail 422 "A sprint is started or finished."
+    match Db.first<Row> ("SELECT * FROM sprints WHERE id = ?", id) with
+    | None -> fail 404 "There is no such sprint."
+    | Some sprint ->
+        let project = sprint.int "project_id"
+        if status = "active" && not (Db.rows ("SELECT id FROM sprints WHERE project_id = ? AND status = 'active'", project)).IsEmpty then
+            fail 409 "Finish the sprint that is running first."
+        Db.transaction (fun () ->
+            // What isn't done goes back to the backlog
+            if status = "finished" then
+                Reports.snapshot id
+                Db.run ("UPDATE tasks SET sprint_id = NULL WHERE sprint_id = ? AND column_id IN (SELECT id FROM columns WHERE done = 0)", id) |> ignore
+            Db.updateRow ("sprints", id, {| status = status |}) |> ignore
+            note ((if status = "active" then "started " else "finished ") + sprint.text "name"))
+        sprintsOf project
+
+let byPriority (project: int) : Share list =
+    let counts = tasksOf project |> List.countBy _.priority |> Map.ofList
+    let all = counts |> Map.toList |> List.sumBy snd
+    [ for name in priorities ->
+          let count = counts |> Map.tryFind name |> Option.defaultValue 0
+          { name = name; count = count; percent = if all = 0 then 0 else count * 100 / all } ]
+
+let burndown (project: int) : Day list =
+    Db.query ("""SELECT n.day, n.remaining, n.total FROM snapshots n JOIN sprints s ON s.id = n.sprint_id
+        WHERE s.project_id = ? AND s.status = 'active' ORDER BY n.day""", project)
+
+[<Rpc>]
+[<Permission "insights.view">]
+let takeSnapshot (project: string) : Day list =
+    let id = (projectOf project).id
+    for sprint in sprintsOf id do
+        if sprint.status = "active" then Reports.snapshot sprint.id
+    burndown id
+
+let events (limit: int) : Event list = Db.query ("SELECT id, who, what, created_at AS at FROM activity ORDER BY id DESC LIMIT ?", limit)
+
+let loads () : Load list =
+    let opened =
+        Db.rows """SELECT t.owner_id, sum(t.points) AS points, count(*) AS tasks FROM tasks t JOIN columns c ON c.id = t.column_id JOIN sprints s ON s.id = t.sprint_id
+            WHERE c.done = 0 AND s.status = 'active' AND t.owner_id IS NOT NULL GROUP BY t.owner_id"""
+        |> List.map (fun r -> r.int "owner_id", r)
+        |> Map.ofList
+    [ for p in people () ->
+          match opened |> Map.tryFind p.id with
+          | Some r -> { person = p; points = r.int "points"; tasks = r.int "tasks" }
+          | None -> { person = p; points = 0; tasks = 0 } ]
+
+let overdue () : int =
+    (Db.query<int> "SELECT count(*) FROM tasks t JOIN columns c ON c.id = t.column_id WHERE c.done = 0 AND t.due < date('now', 'localtime')").Head
+
+/// An export runs in the queue; the page asks for its progress.
+type Export = { job: string; percent: int; status: string; file: int }
+
+let exportOf (job: string) : Export =
+    match Queue.progress job with
+    | None -> fail 404 "There is no such job."
+    | Some p ->
+        let status = p.text "status"
+        { job = job; percent = p.int "percent"; status = status; file = if status = "completed" then (Db.query<int> "SELECT max(id) FROM exports").Head else 0 }
+
+[<Rpc>]
+[<Permission "insights.export">]
+let startExport (project: string) : Export =
+    let job = Queue.dispatch "export-tasks" {| project = (projectOf project).code |}
+    Queue.workNext () // a small demo has no worker of its own beside it; a real app runs `lynfs queue:work`
+    exportOf job

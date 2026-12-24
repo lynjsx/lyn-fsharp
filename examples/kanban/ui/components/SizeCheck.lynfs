@@ -1,0 +1,24 @@
+/// What the planning rules say about a task of this size.
+[<Rpc>]
+[<Public>]
+let checkTaskSize (points: int) : string = if points >= 8 then "Split this task" else "Fits in one sprint"
+
+/// Asks the server and shows the answer: the if follows the state in the browser.
+let SizeCheck () =
+    let points = state 1
+    let answer = state ""
+
+    <div class="panel" style="margin-top:16px">
+        {if answer <> "" then
+            <div>
+                <strong>{answer}</strong>
+                {" "}<button type="button" class="btn btn-sm" onClick={fun _ -> answer <- ""}>Change</button>
+            </div>
+         else
+            <div>
+                <strong>Task size:</strong> {points} points
+                {" "}<button type="button" class="btn btn-sm" disabled={points <= 1} onClick={fun _ -> points <- points - 1}>Less</button>
+                {" "}<button type="button" class="btn btn-sm" onClick={fun _ -> points <- points + 1}>More</button>
+                {" "}<button type="button" class="btn btn-sm btn-primary" onClick={fun _ -> answer <- checkTaskSize points}>Check the size</button>
+            </div>}
+    </div>

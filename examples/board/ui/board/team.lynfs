@@ -1,0 +1,24 @@
+module Team
+
+/// Somebody who can own a task.
+type Person = { id: int; name: string }
+
+type Task =
+    { id: int
+      title: string
+      points: int
+      owner: int
+      finished: bool
+      notes: string
+      steps: string list }
+
+[<Shared>]
+let initials (name: string) = name.Split ' ' |> Array.map (fun word -> word.Substring(0, 1)) |> String.concat ""
+
+let team: Person list = [ { id = 1; name = "Ada Lovelace" }; { id = 2; name = "Grace Hopper" }; { id = 3; name = "Alan Turing" }; { id = 4; name = "Katherine Johnson" } ]
+
+let sprint =
+    [ { id = 1; title = "Sign-up form"; points = 3; owner = 1; finished = false; notes = "Email and password; send the welcome mail."; steps = [ "Markup"; "Validation"; "Welcome mail" ] }
+      { id = 2; title = "Invoice export"; points = 8; owner = 2; finished = false; notes = "CSV first; PDF can wait."; steps = [ "Query"; "CSV writer"; "Download button"; "Tests" ] }
+      { id = 3; title = "Fix the date picker"; points = 1; owner = 3; finished = true; notes = "It opened on the wrong month in January."; steps = [] }
+      { id = 4; title = "Dark mode"; points = 5; owner = 4; finished = false; notes = "Follow the system setting."; steps = [ "Colors"; "Toggle" ] } ]

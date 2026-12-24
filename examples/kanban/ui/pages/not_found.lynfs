@@ -1,0 +1,1 @@
+let NotFound () = <div class="page"><h1>Nothing here</h1><p class="muted"><a href="/">Back to the board</a></p></div>

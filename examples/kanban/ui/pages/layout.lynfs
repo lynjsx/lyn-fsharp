@@ -1,0 +1,42 @@
+open People
+open Tasks
+
+let private menu = [ "/", "◫", "Board"; "/sprints", "⟳", "Sprints"; "/team", "◎", "Team"; "/insights", "◩", "Insights"; "/jobs", "⚡", "Background jobs" ]
+
+let Layout (children: LynNode) =
+    let here = Page.path ()
+    Page.title "SprintFlow"
+    Page.head "<link rel=\"stylesheet\" href=\"/style.css\">"
+
+    match people () |> List.tryFind (fun p -> p.id = Auth.id ()) with
+    | Some me when here <> "/login" ->
+        <div class="app-shell">
+            <aside class="sidebar">
+                <div class="brand">
+                    <span class="brand-mark">SF</span>
+                    <div>
+                        <div class="brand-name">SprintFlow</div>
+                        <div class="brand-sub">Kanban in Lyn F#</div>
+                    </div>
+                </div>
+                <div class="nav-section">Workspace</div>
+                <nav class="nav-list">
+                    {for path, icon, title in menu ->
+                        <a href={path} class={if here = path then "nav-item active" else "nav-item"}><span class="nav-ic">{icon}</span><span>{title}</span></a>}
+                </nav>
+                <div class="nav-section">Projects</div>
+                <div class="proj-list">
+                    {for p in projects () ->
+                        <a href={$"/?project={p.code}"} class="proj-item">
+                            <span class="dot" style={$"background:{p.color}"}></span>
+                            <span class="proj-name">{p.name}</span>
+                            <span class="proj-badge">{p.opened}</span>
+                        </a>}
+                </div>
+                <div class="sidebar-spacer"></div>
+                <SidebarControls me={me} others={demoPeople ()} />
+            </aside>
+            <main class="main-area">{children}</main>
+            <ToastBar />
+        </div>
+    | _ -> <div class="app-shell auth-shell"><main class="main-area auth-main">{children}</main></div>

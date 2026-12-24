@@ -1,0 +1,1 @@
+let Pill (text: string) (tone: string) = <span class={$"pill {tone}"}>{text}</span>

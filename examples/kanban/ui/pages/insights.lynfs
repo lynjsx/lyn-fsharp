@@ -1,0 +1,83 @@
+open Numbers
+open Tasks
+
+/// The points that are left, day by day, and the export: what changes on this page.
+let Burndown (project: string) (start: Day list) (mayExport: bool) =
+    let days = state start
+    let export = state (None: Export option)
+    let toast = context "toast" ""
+
+    let count () =
+        days <- takeSnapshot project
+        toast <- "The sprint of today is written down."
+
+    <section class="panel">
+        <div class="row-between">
+            <h2>Points left in the sprint</h2>
+            <div class="head-actions">
+                <button type="button" class="btn btn-ghost" onClick={fun _ -> count ()}>Count today</button>
+                {if mayExport then <button type="button" class="btn btn-primary" onClick={fun _ -> export <- Some(startExport project)}>Export tasks</button>}
+            </div>
+        </div>
+        {match export with
+         | Some x ->
+            <div class="alert alert-ok row-between">
+                <span>Export: {x.status}, {x.percent} %</span>
+                {if x.file > 0 then <a class="btn btn-sm btn-primary" href={$"/api/exports/{x.file}"} data-reload>Download</a>}
+            </div>
+         | None -> <></>}
+        {if days.IsEmpty then <p class="small muted">Nothing has been counted yet.</p>}
+        <div class="bar-list burndown">
+            {for d in days ->
+                let percent = if d.total = 0 then 0 else d.remaining * 100 / d.total
+                <div key={d.day} class="bar-row">
+                    <div class="row-between small"><strong>{d.day}</strong><span>{d.remaining} of {d.total}</span></div>
+                    <div class="progress-track"><div class="progress-fill" style={$"width:{percent}%%"}></div></div>
+                </div>}
+        </div>
+    </section>
+
+[<Page "/insights">]
+[<Permission "insights.view">]
+let Insights () =
+    let project = projectAsked ()
+    Page.title $"Insights · {project.code}"
+
+    <div class="page">
+        <header class="page-head">
+            <div>
+                <div class="row-gap"><span class="proj-key-badge" style={$"background:{project.color}"}>{project.code}</span><h1>Insights</h1></div>
+                <p class="muted">How the work is spread, what is left of the sprint, and what happened</p>
+            </div>
+            <div class="head-actions">
+                {for p in projects () -> <a href={$"/insights?project={p.code}"} class={if p.code = project.code then "chip active" else "chip"}>{p.code}</a>}
+            </div>
+        </header>
+
+        <div class="two-col">
+            <section class="panel">
+                <h2>By priority</h2>
+                <div class="bar-list">
+                    {for s in byPriority project.id ->
+                        <div class="bar-row">
+                            <div class="row-between small"><strong>{s.name}</strong><span>{s.count} ({s.percent}%)</span></div>
+                            <div class="progress-track"><div class={$"progress-fill prio-bg-{s.name}"} style={$"width:{s.percent}%%"}></div></div>
+                        </div>}
+                </div>
+            </section>
+            <section class="panel">
+                <h2>What runs by itself</h2>
+                <div class="cron-list">
+                    {for name, time in Schedule.tasks () -> <div class="cron-row"><div class="row-between"><strong>{name}</strong><code class="cron-expr">{time}</code></div></div>}
+                </div>
+            </section>
+        </div>
+
+        <Burndown project={project.code} start={burndown project.id} mayExport={isAllowed "insights.export"} />
+
+        <section class="panel">
+            <h2>What happened</h2>
+            <div class="activity-list">{for e in events 12 -> <div class="activity-row"><span><strong>{e.who}</strong> {e.what}</span><span class="small muted">{e.at}</span></div>}</div>
+        </section>
+        <SizeCheck />
+    </div>

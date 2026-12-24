@@ -225,6 +225,7 @@ type Part(script: Script) =
         | 'I' | 'J' -> $"String({code})"
         | 'D' -> $"__fs.d({code})"
         | 'B' -> $"({code} ? \"True\" : \"False\")"
+        | _ when t.IsGenericParameter -> no at "What is shown here can be of any type: write which one, as in (i: int)"
         | _ -> no at $"The text of {show t} is made on the server only: write out what it shows"
 
     member _.Fill(template: string, args: string list, types: FSharpType list, at: range, name: string) : string =

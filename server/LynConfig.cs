@@ -427,7 +427,7 @@ public sealed class LynConfig
         if (m.TryGetValue("extension", out var ext) && ext is not null)
         {
             if (ext is string e && SourceFile.Extensions.Contains(e)) Extension = e;
-            else WrongType("extension", "\"lynfs\" or \"lcs\"");
+            else WrongType("extension", "\"lynfs\" or \"lfs\"");
         }
         if ((s = Text(m, "public")) is not null) PublicDir = InRoot(s);
         if ((s = Text(m, "cache")) is not null) CacheDir = InRoot(s);

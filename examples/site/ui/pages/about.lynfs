@@ -1,0 +1,9 @@
+let About () =
+    Page.title "About us"
+    Page.meta "description" "Who sells the tea"
+
+    <section>
+        <h1>About us</h1>
+        <p>A small shop. This page has no interactive parts, so it ships no JavaScript of its own.</p>
+        <p><a href="/nowhere">A broken link</a> shows the page for what isn't there.</p>
+    </section>

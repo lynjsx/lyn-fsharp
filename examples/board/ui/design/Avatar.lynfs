@@ -1,0 +1,6 @@
+open Team
+
+let Avatar (person: Person option) =
+    match person with
+    | Some p -> <span class="avatar" title={p.name}>{initials p.name}</span>
+    | None -> <span class="avatar" title="Nobody">?</span>

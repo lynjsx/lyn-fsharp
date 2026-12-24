@@ -1,0 +1,17 @@
+module Shop
+
+type Product = { sku: string; name: string; price: int; about: string }
+
+let catalog =
+    [ { sku = "green-tea"; name = "Green tea"; price = 450; about = "Sencha from Shizuoka." }
+      { sku = "black-tea"; name = "Black tea"; price = 390; about = "Assam, strong and malty." }
+      { sku = "mug"; name = "Mug"; price = 1200; about = "Stoneware, 350 ml." }
+      { sku = "teapot"; name = "Teapot"; price = 3400; about = "Cast iron, 0.8 l." } ]
+
+/// 1234567 cents as $12,345.67. The browser runs it too, so that a price can follow the quantity.
+[<Shared>]
+let money (cents: int) : string =
+    let rec grouped (digits: string) =
+        if digits.Length <= 3 then digits
+        else grouped (digits.Substring(0, digits.Length - 3)) + "," + digits.Substring(digits.Length - 3)
+    "$" + grouped (string (cents / 100)) + "." + (string (cents % 100)).PadLeft(2, '0')

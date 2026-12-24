@@ -1,0 +1,32 @@
+open Numbers
+open People
+open Tasks
+
+[<Admin(Group = "Dashboard", Type = AdminType.Stats, Title = "The board", Order = 1)>]
+let adminNumbers () =
+    {| openTasks = projects () |> List.sumBy _.opened
+       late = overdue ()
+       people = (people ()).Length
+       exports = (Db.query<int> "SELECT count(*) FROM exports").Head |}
+
+[<Admin(Group = "Dashboard", Type = AdminType.Chart, Title = "Tasks by priority", Order = 2)>]
+let adminByPriority () = Db.rows "SELECT priority AS label, count(*) AS value FROM tasks GROUP BY priority ORDER BY value DESC"
+
+[<Admin(Group = "People", Type = AdminType.Table, Title = "Accounts", Order = 3)>]
+let adminAccounts () = people ()
+
+[<Admin(Group = "People", Type = AdminType.Form, Title = "New account", Order = 4)>]
+[<AdminField("role", Label = "Role", Options = [| "member=Member"; "lead=Lead"; "admin=Admin" |])>]
+[<AdminField("password", Type = "password", Help = "At least 8 characters")>]
+let adminNewAccount (name: string) (email: string) (role: string) (password: string) : string =
+    addPerson name email role password
+    $"{name} can sign in now."
+
+[<Admin(Group = "Work", Type = AdminType.Log, Title = "What happened", Order = 5)>]
+let adminLog () = [ for e in events 50 -> {| time = e.at; level = "info"; message = $"{e.who} {e.what}" |} ]
+
+[<Admin(Group = "Work", Type = AdminType.Action, Title = "Count the sprints of today", Order = 6)>]
+let adminCount () : string =
+    let running = Db.query<int> "SELECT id FROM sprints WHERE status = 'active'"
+    for id in running do Reports.snapshot id
+    $"{running.Length} sprints counted."

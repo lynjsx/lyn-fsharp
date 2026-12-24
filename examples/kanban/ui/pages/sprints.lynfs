@@ -1,0 +1,46 @@
+open Numbers
+open Tasks
+
+let SprintList (start: Sprint list) (tasks: Task list) (mayManage: bool) =
+    let sprints = state start
+    let toast = context "toast" ""
+
+    let change id status =
+        try
+            sprints <- setSprint id status
+        with e -> toast <- e.Message
+
+    <div class="sprint-stack">
+        {for s in sprints ->
+            let percent = if s.total = 0 then 0 else s.finished * 100 / s.total
+            <section key={s.id} class="panel sprint">
+                <div class="row-between">
+                    <div><h2>{s.name}</h2><p class="small muted">{s.goal} · {s.starts} to {s.ends}</p></div>
+                    <div class="row-gap">
+                        <span class={$"pill pill-{s.status}"}>{s.status}</span>
+                        {if mayManage && s.status = "planned" then <button type="button" class="btn btn-sm btn-primary" onClick={fun _ -> change s.id "active"}>Start</button>}
+                        {if mayManage && s.status = "active" then <button type="button" class="btn btn-sm" onClick={fun _ -> change s.id "finished"}>Finish</button>}
+                    </div>
+                </div>
+                <div class="progress-track"><div class="progress-fill" style={$"width:{percent}%%"}></div></div>
+                <div class="small muted">{s.finished} of {s.total} points are done</div>
+                <div class="sprint-rows">
+                    {for t in tasks |> List.filter (fun t -> t.sprintId = Some s.id) ->
+                        <div key={t.id} class="sprint-row"><span><span class="task-code">{t.code}</span> {t.title}</span><span class="pts-pill">{t.points} pts</span></div>}
+                </div>
+            </section>}
+    </div>
+
+[<Page "/sprints">]
+[<Auth>]
+let Sprints () =
+    let project = projectAsked ()
+    Page.title $"Sprints · {project.code}"
+
+    <div class="page">
+        <header class="page-head">
+            <h1>Sprints</h1>
+            <div class="head-actions">{for p in projects () -> <a href={$"/sprints?project={p.code}"} class={if p.code = project.code then "chip active" else "chip"}>{p.code}</a>}</div>
+        </header>
+        <SprintList start={sprintsOf project.id} tasks={tasksOf project.id} mayManage={isAllowed "sprints.manage"} />
+    </div>

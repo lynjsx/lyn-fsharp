@@ -1,0 +1,10 @@
+open Shop
+
+let ProductPage (sku: string) =
+    if sku = "tea" then Page.redirect "/products/green-tea"
+    else
+        let product =
+            match catalog |> List.tryFind (fun p -> p.sku = sku) with
+            | Some p -> p
+            | None -> fail 404 "No such product"
+        <ProductView product={product} />

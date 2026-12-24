@@ -123,14 +123,14 @@ public sealed class LynApp
 
     /// <summary>
     /// lyn.json's "database", when the app connected none: the SQLite file becomes LynDb's default connection, opened on the
-    /// first query. Looked at once: after the startup class ran, or at the first request in an app of its own.
+    /// first query. Looked at once: before AppSetup.configure runs, or at the first request in an app of its own.
     /// </summary>
     private void ConnectProjectDatabase()
     {
         if (Interlocked.Exchange(ref _databaseChecked, 1) != 0 || Config.Database is not { } file || LynServer.Db.LynDb.HasConnection()) return;
         if (!LynServer.Db.LynDb.SqliteAvailable())
         {
-            Console.Error.WriteLine("[lyn] lyn.json names a \"database\", but the sqlite3 program isn't installed: no database is connected (install it, or connect one with LynDb.ConnectAdo in the startup class)");
+            Console.Error.WriteLine("[lyn] lyn.json names a \"database\", but the sqlite3 program isn't installed: no database is connected (install it, or connect one with LynDb.ConnectAdo in AppSetup.configure)");
             return;
         }
         LynServer.Db.LynDb.Register(() =>
@@ -148,9 +148,8 @@ public sealed class LynApp
     /// </summary>
     public bool RunStartup()
     {
-        bool ran = RunStartupClass();
-        ConnectProjectDatabase();
-        return ran;
+        ConnectProjectDatabase(); // (in front of it, so that configure can make its tables; another connection takes its place)
+        return RunStartupClass();
     }
 
     private bool RunStartupClass()

@@ -1,0 +1,11 @@
+{
+  "name": "Tea shop",
+  "sources": ["ui"],
+  "pages": "ui/pages",
+  "components": "ui/components",
+  "extension": "lynfs",
+  "public": "public",
+  "cache": ".lyn-cache",
+  "navigation": "spa",
+  "port": 8080
+}

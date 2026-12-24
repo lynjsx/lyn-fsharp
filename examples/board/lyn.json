@@ -1,0 +1,11 @@
+{
+  "name": "Board",
+  "sources": ["ui"],
+  "pages": "ui/pages",
+  "components": "ui/components",
+  "extension": "lynfs",
+  "public": "public",
+  "cache": ".lyn-cache",
+  "navigation": "mpa",
+  "port": 8080
+}

@@ -1,0 +1,19 @@
+open People
+open Tasks
+
+[<Page "/">]
+[<Auth>]
+let Index () =
+    let start = boardOf (projectAsked ())
+    let project = start.project
+    Page.title $"{project.name} · SprintFlow"
+
+    <div class="page">
+        <header class="page-head">
+            <div>
+                <div class="row-gap"><span class="proj-key-badge" style={$"background:{project.color}"}>{project.code}</span><h1>{project.name}</h1></div>
+                <p class="muted">{project.about}</p>
+            </div>
+        </header>
+        <Kanban start={start} team={people ()} mayAdd={isAllowed "tasks.create"} />
+    </div>

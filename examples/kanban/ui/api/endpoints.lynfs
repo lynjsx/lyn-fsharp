@@ -1,0 +1,31 @@
+open People
+open Tasks
+
+[<Route "/api/health">]
+[<Public>]
+let health () = {| ok = true; app = "kanban" |}
+
+[<Route "/api/board">]
+[<Auth>]
+let boardJson () = boardOf (projectAsked ())
+
+[<Route "/api/tasks">]
+[<Auth>]
+let tasksJson () = {| tasks = tasksOf (projectAsked ()).id |}
+
+[<Route "/api/export.csv">]
+[<Permission "insights.export">]
+let exportCsv () =
+    let code = (projectAsked ()).code
+    Answer.file $"{code}.csv" "text/csv; charset=utf-8" (Reports.tasksAsCsv code)
+
+[<Route "/api/exports/{id}">]
+[<Permission "insights.export">]
+let exported (id: int) =
+    match Db.first<Row> ("SELECT project, content FROM exports WHERE id = ?", id) with
+    | Some export -> Answer.file (export.text "project" + ".csv") "text/csv; charset=utf-8" (export.text "content")
+    | None -> fail 404 "This export is gone."
+
+[<Route "/api/admin/users">]
+[<Permission "users.manage">]
+let usersJson () = {| users = people () |}

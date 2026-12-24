@@ -1,0 +1,66 @@
+open People
+open Tasks
+
+/// One task, to read, to change and to talk about.
+let TaskDrawer (task: Task) (team: Person list) (onChange: Board -> unit) (onClose: unit -> unit) =
+    let form = state { title = task.title; about = task.about; priority = task.priority; kind = task.kind; points = task.points; ownerId = task.ownerId }
+    let said = state ([]: Comment list)
+    let loaded = state false
+    let draft = state ""
+    let problem = state ""
+
+    let save () =
+        try
+            onChange (saveTask task.id form)
+            onClose ()
+        with e -> problem <- (match fieldErrors e |> Map.toList with (_, first) :: _ -> first | [] -> e.Message)
+
+    let remove () =
+        if Browser.confirm $"Delete {task.code}?" then
+            try
+                onChange (deleteTask task.id)
+                onClose ()
+            with e -> problem <- e.Message
+
+    let talk () =
+        try
+            said <- addComment task.id draft
+            loaded <- true
+            draft <- ""
+        with e -> problem <- e.Message
+
+    let load () =
+        said <- comments task.id
+        loaded <- true
+
+    <div class="drawer-backdrop">
+        <div class="drawer-panel" role="dialog" aria-label={task.code}>
+            <div class="drawer-head"><strong>{task.code}</strong><button type="button" class="icon-btn" aria-label="Close" onClick={fun _ -> onClose ()}>×</button></div>
+            <div class="drawer-body">
+                {if problem <> "" then <div class="alert alert-danger" role="alert">{problem}</div>}
+                <form class="stack" onSubmit={fun _ -> save ()}>
+                    <label class="field"><span>Title</span><input type="text" required value={form.title} onInput={fun e -> form <- { form with title = e.value }} /></label>
+                    <label class="field"><span>What it is about</span><textarea rows="3" value={form.about} onInput={fun e -> form <- { form with about = e.value }} /></label>
+                    <div class="form-grid-2">
+                        <label class="field"><span>Priority</span><select value={form.priority} onChange={fun e -> form <- { form with priority = e.value }}>{for p in priorities -> <option value={p}>{p}</option>}</select></label>
+                        <label class="field"><span>Kind</span><select value={form.kind} onChange={fun e -> form <- { form with kind = e.value }}>{for k in kinds -> <option value={k}>{k}</option>}</select></label>
+                        <label class="field"><span>Points</span><input type="number" min="0" max="100" value={form.points} onInput={fun e -> form <- { form with points = (match System.Int32.TryParse e.value with | true, n -> n | _ -> 0) }} /></label>
+                        <label class="field"><span>Owner</span><select value={form.ownerId |> Option.defaultValue 0} onChange={fun e -> form <- { form with ownerId = if e.value = "0" then None else Some(int e.value) }}><option value="0">Nobody</option>{for p in team -> <option value={p.id}>{p.name}</option>}</select></label>
+                    </div>
+                    <div class="row-between">
+                        <button class="btn btn-primary save">Save</button>
+                        <button type="button" class="btn btn-danger" onClick={fun _ -> remove ()}>Delete</button>
+                    </div>
+                </form>
+                <hr class="sep" />
+                <div class="drawer-section">
+                    <div class="row-between"><h3>Comments</h3>{if not loaded then <button type="button" class="btn btn-sm load-comments" onClick={fun _ -> load ()}>Show {task.comments}</button>}</div>
+                    <div class="comment-list">{for c in said -> <div key={c.id} class="comment-card"><strong>{c.who}</strong> <span class="small muted">{c.at}</span><p>{c.body}</p></div>}</div>
+                    <form class="inline-form" onSubmit={fun _ -> talk ()}>
+                        <input type="text" placeholder="Say something" aria-label="Comment" value={draft} onInput={fun e -> draft <- e.value} />
+                        <button class="btn btn-sm" disabled={draft.Trim() = ""}>Send</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>

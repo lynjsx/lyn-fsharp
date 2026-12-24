@@ -1,0 +1,163 @@
+open People
+open Tasks
+
+/// One card. The board tells it what happens when somebody drags it.
+let Card (task: Task) (owner: Person option) (look: string) (onOpen: unit -> unit) (onTake: LynEvent -> unit) (onOver: LynEvent -> unit) (onDropped: LynEvent -> unit) (onLeave: unit -> unit) =
+    <article
+        draggable="true"
+        class={$"task-card prio-border-{task.priority}{look}"}
+        onClick={fun _ -> onOpen ()}
+        onDragStart={onTake}
+        onDragOver={onOver}
+        onDrop={onDropped}
+        onDragEnd={fun _ -> onLeave ()}
+    >
+        <div class="card-top"><span class="task-code">{task.code}</span><span class={$"type-pill type-{task.kind}"}>{task.kind}</span></div>
+        <div class="card-title">{task.title}</div>
+        <div class="card-foot">
+            <div class="card-meta">
+                <span class={$"prio-dot prio-{task.priority}"} title={task.priority}></span>
+                <span class="pts-pill">{task.points} pts</span>
+                {if task.comments > 0 then <span class="meta-tag">{task.comments} said</span>}
+            </div>
+            {match owner with
+             | Some p -> <span class="mini-avatar" style={$"background:{p.color}"} title={p.name}>{initials p.name}</span>
+             | None -> <></>}
+        </div>
+    </article>
+
+/// The board: filters, columns, cards to drag, and the drawer of the one that is open.
+let Kanban (start: Board) (team: Person list) (mayAdd: bool) =
+    let board = state start
+    let priority = state ""
+    let owner = state 0
+    let search = state ""
+    let adding = state 0
+    let title = state ""
+    let dragged = state 0
+    let over = state 0
+    let before = state 0
+    let opened = state 0
+    let toast = context "toast" ""
+
+    let needle = search.Trim().ToLowerInvariant()
+    let shown =
+        board.tasks
+        |> List.filter (fun t ->
+            (priority = "" || t.priority = priority)
+            && (owner = 0 || t.ownerId = Some owner)
+            && (needle = "" || t.title.ToLowerInvariant().Contains needle || t.code.ToLowerInvariant().Contains needle))
+    let finished = board.columns |> List.filter _.finished |> List.map _.id
+    let left = board.tasks |> List.filter (fun t -> not (List.contains t.columnId finished))
+    let inColumn (id: int) = board.tasks |> List.filter (fun t -> t.columnId = id) |> List.length
+    let isFull (column: Column) = column.most > 0 && inColumn column.id > column.most
+
+    let letGo () =
+        dragged <- 0
+        over <- 0
+        before <- 0
+
+    let drop columnId =
+        let id, place = dragged, before
+        letGo ()
+        if id <> 0 && id <> place then
+            try
+                board <- moveTask id columnId place
+            with e -> toast <- e.Message
+
+    let add columnId =
+        try
+            board <- addTask columnId title
+            title <- ""
+            adding <- 0
+        with e -> toast <- e.Message
+
+    <>
+        <div class="kpi-strip">
+            <div class="kpi-card"><div class="kpi-label">Open tasks</div><div class="kpi-val">{left.Length}</div><div class="kpi-sub">of {board.tasks.Length}</div></div>
+            <div class="kpi-card"><div class="kpi-label">Points left</div><div class="kpi-val">{left |> List.sumBy _.points}</div><div class="kpi-sub">of {board.tasks |> List.sumBy _.points}</div></div>
+            <div class="kpi-card"><div class="kpi-label">Urgent</div><div class="kpi-val">{left |> List.filter (fun t -> t.priority = "urgent") |> List.length}</div><div class="kpi-sub">still open</div></div>
+            <div class="kpi-card"><div class="kpi-label">Nobody's yet</div><div class="kpi-val">{left |> List.filter _.ownerId.IsNone |> List.length}</div><div class="kpi-sub">without an owner</div></div>
+        </div>
+
+        <div class="toolbar">
+            <div class="filter-group">
+                <button type="button" class={if priority = "" then "chip active" else "chip"} onClick={fun _ -> priority <- ""}>All</button>
+                {for p in priorities ->
+                    <button key={p} type="button" class={if priority = p then "chip active" else "chip"} onClick={fun _ -> priority <- p}><span class={$"prio-dot prio-{p}"}></span>{p}</button>}
+            </div>
+            <div class="toolbar-right">
+                <select class="compact-select" aria-label="Owner" value={owner} onChange={fun e -> owner <- int e.value}>
+                    <option value="0">Everybody</option>
+                    {for p in team -> <option value={p.id}>{p.name}</option>}
+                </select>
+                <input type="search" class="search-input" placeholder="Search" aria-label="Search" value={search} onInput={fun e -> search <- e.value} />
+            </div>
+        </div>
+
+        <section class="kanban-board">
+            {for column in board.columns ->
+                let cards = shown |> List.filter (fun t -> t.columnId = column.id)
+                <div
+                    key={column.id}
+                    class={"kanban-col" + (if over = column.id then " drop-target" else "") + (if isFull column then " wip-exceeded" else "")}
+                    onDragOver={fun e ->
+                        e.preventDefault ()
+                        over <- column.id
+                        before <- 0}
+                    onDrop={fun e ->
+                        e.preventDefault ()
+                        drop column.id}
+                >
+                    <div class="col-head">
+                        <div class="row-gap">
+                            <span class="dot" style={$"background:{column.color}"}></span>
+                            <h2 class="col-title">{column.name}</h2>
+                            <span class={if isFull column then "col-count wip-warn" else "col-count"}>{cards.Length}{if column.most > 0 then $"/{column.most}" else ""}</span>
+                        </div>
+                        {if mayAdd then
+                            <button
+                                type="button" class="icon-btn" title="Quick-add task"
+                                onClick={fun _ ->
+                                    adding <- column.id
+                                    title <- ""}
+                            >+</button>}
+                    </div>
+                    {if adding = column.id then
+                        <form class="quick-form" onSubmit={fun _ -> add column.id}>
+                            <input type="text" class="quick-input" placeholder="What has to be done?" aria-label="Title" required value={title} onInput={fun e -> title <- e.value} />
+                            <div class="row-gap">
+                                <button class="btn btn-sm btn-primary">Add</button>
+                                <button type="button" class="btn btn-sm btn-ghost" onClick={fun _ -> adding <- 0}>Cancel</button>
+                            </div>
+                        </form>}
+                    <div class="col-cards">
+                        {for t in cards ->
+                            <Card
+                                key={t.id}
+                                task={t}
+                                owner={team |> List.tryFind (fun p -> Some p.id = t.ownerId)}
+                                look={(if dragged = t.id then " dragging" else "") + (if before = t.id && dragged <> t.id then " drop-before" else "")}
+                                onOpen={fun () -> opened <- t.id}
+                                onTake={fun e ->
+                                    dragged <- t.id
+                                    e.setDragData t.code}
+                                onOver={fun e ->
+                                    e.preventDefault ()
+                                    e.stopPropagation ()
+                                    over <- column.id
+                                    before <- t.id}
+                                onDropped={fun e ->
+                                    e.preventDefault ()
+                                    e.stopPropagation ()
+                                    drop column.id}
+                                onLeave={fun () -> letGo ()}
+                            />}
+                        {if cards.IsEmpty then <div class="empty-col">Drop a task here</div>}
+                    </div>
+                </div>}
+        </section>
+        {match board.tasks |> List.tryFind (fun t -> t.id = opened) with
+         | Some task -> <TaskDrawer key={task.id} task={task} team={team} onChange={fun changed -> board <- changed} onClose={fun () -> opened <- 0} />
+         | None -> <></>}
+    </>

@@ -1,0 +1,137 @@
+module Tasks
+
+open People
+
+type Project = { id: int; code: string; name: string; about: string; color: string; opened: int }
+type Column = { id: int; name: string; color: string; most: int; finished: bool }
+
+type Task =
+    { id: int
+      code: string
+      title: string
+      about: string
+      priority: string
+      kind: string
+      points: int
+      ownerId: int option
+      due: string option
+      columnId: int
+      sprintId: int option
+      comments: int }
+
+type Comment = { id: int; who: string; body: string; at: string }
+type Board = { project: Project; columns: Column list; tasks: Task list }
+
+[<Shared>]
+let priorities = [ "urgent"; "high"; "medium"; "low" ]
+
+[<Shared>]
+let kinds = [ "feature"; "bug"; "chore"; "spike" ]
+
+let projects () : Project list =
+    Db.query """SELECT p.id, p.code, p.name, p.about, p.color, (SELECT count(*) FROM tasks t JOIN columns c ON c.id = t.column_id WHERE t.project_id = p.id AND c.done = 0) AS opened
+        FROM projects p ORDER BY p.id"""
+
+let projectOf (code: string) : Project =
+    match projects () |> List.tryFind (fun p -> p.code = code) with
+    | Some p -> p
+    | None -> fail 404 $"There is no project {code}."
+
+/// The project that the address names, as in /?project=API
+let projectAsked () = projectOf (match Page.query "project" with "" -> "SFL" | code -> code)
+
+let tasksOf (project: int) : Task list =
+    Db.query ("""SELECT t.id, t.code, t.title, t.about, t.priority, t.kind, t.points, t.owner_id AS ownerId, t.due, t.column_id AS columnId, t.sprint_id AS sprintId,
+        (SELECT count(*) FROM comments WHERE task_id = t.id) AS comments
+        FROM tasks t JOIN columns c ON c.id = t.column_id WHERE t.project_id = ? ORDER BY c.position, t.position, t.id""", project)
+
+let boardOf (project: Project) : Board =
+    { project = project
+      columns = Db.query ("SELECT id, name, color, most, done AS finished FROM columns WHERE project_id = ? ORDER BY position", project.id)
+      tasks = tasksOf project.id }
+
+type private Found = { code: string; column_id: int; project_id: int; project: string }
+
+let private find (id: int) : Found =
+    match Db.first<Found> ("SELECT t.code, t.column_id, t.project_id, p.code AS project FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = ?", id) with
+    | Some task -> task
+    | None -> fail 404 "This task is gone."
+
+let private number (sql: string) (id: int) : int = (Db.query<int> (sql, id)).Head
+
+[<Rpc>]
+[<Permission "tasks.create">]
+let addTask (columnId: int) (title: string) : Board =
+    let title = title.Trim()
+    if title = "" || title.Length > 160 then fail 422 "A task needs a title of up to 160 characters."
+    match Db.first<Row> ("SELECT c.name, c.project_id, p.code FROM columns c JOIN projects p ON p.id = c.project_id WHERE c.id = ?", columnId) with
+    | None -> fail 404 "This column is gone."
+    | Some column ->
+        let project, code = column.int "project_id", column.text "code"
+        Db.transaction (fun () ->
+            // The number is taken first: two people who add a task at the same time get two numbers
+            Db.run ("UPDATE projects SET next_number = next_number + 1 WHERE id = ?", project) |> ignore
+            let task = $"""{code}-{number "SELECT next_number - 1 FROM projects WHERE id = ?" project}"""
+            Db.insertRow ("tasks",
+                {| project_id = project; column_id = columnId; code = task; title = title; priority = "medium"; kind = "feature"; points = 1; owner_id = Auth.id ()
+                   position = number "SELECT coalesce(max(position), -1) + 1 FROM tasks WHERE column_id = ?" columnId |}) |> ignore
+            note $"""added {task} to {column.text "name"}""")
+        boardOf (projectOf code)
+
+/// Puts a task into a column, before another one or, with 0, at the end.
+[<Rpc>]
+[<Permission "tasks.edit">]
+let moveTask (id: int) (columnId: int) (before: int) : Board =
+    let task = find id
+    match Db.first<string> ("SELECT name FROM columns WHERE id = ? AND project_id = ?", columnId, task.project_id) with
+    | None -> fail 404 "This column is gone."
+    | Some column ->
+        Db.transaction (fun () ->
+            let others = Db.query<int> ("SELECT id FROM tasks WHERE column_id = ? AND id <> ? ORDER BY position, id", columnId, id)
+            let at = others |> List.tryFindIndex (fun other -> other = before) |> Option.defaultValue others.Length
+            others |> List.insertAt at id |> List.iteri (fun i other -> Db.updateRow ("tasks", other, {| column_id = columnId; position = i |}) |> ignore)
+            if columnId <> task.column_id then note $"moved {task.code} to {column}")
+        boardOf (projectOf task.project)
+
+type Changes = { title: string; about: string; priority: string; kind: string; points: int; ownerId: int option }
+
+[<Rpc>]
+[<Permission "tasks.edit">]
+let saveTask (id: int) (changes: Changes) : Board =
+    let task = find id
+    let title = changes.title.Trim()
+    validate [ "title", title, "required|max:160"
+               "about", changes.about, "max:4000"
+               "priority", changes.priority, "in:" + String.concat "," priorities
+               "kind", changes.kind, "in:" + String.concat "," kinds
+               "points", string changes.points, "integer|min:0|max:100" ]
+    match changes.ownerId with
+    | Some owner when not (people () |> List.exists (fun p -> p.id = owner)) -> fail 422 "There is no such person."
+    | _ -> ()
+    Db.updateRow ("tasks", id, {| title = title; about = changes.about.Trim(); priority = changes.priority; kind = changes.kind; points = changes.points; owner_id = changes.ownerId |}) |> ignore
+    note $"changed {task.code}"
+    boardOf (projectOf task.project)
+
+[<Rpc>]
+[<Permission "tasks.delete">]
+let deleteTask (id: int) : Board =
+    let task = find id
+    Db.transaction (fun () ->
+        Db.run ("DELETE FROM comments WHERE task_id = ?", id) |> ignore
+        Db.deleteRow ("tasks", id) |> ignore
+        note $"deleted {task.code}")
+    boardOf (projectOf task.project)
+
+[<Rpc>]
+[<Auth>]
+let comments (taskId: int) : Comment list =
+    Db.query ("SELECT c.id, u.name AS who, c.body, c.created_at AS at FROM comments c JOIN users u ON u.id = c.user_id WHERE c.task_id = ? ORDER BY c.id", taskId)
+
+[<Rpc>]
+[<Permission "tasks.edit">]
+let addComment (taskId: int) (body: string) : Comment list =
+    find taskId |> ignore
+    let body = body.Trim()
+    if body = "" || body.Length > 2000 then fail 422 "A comment has 1 to 2000 characters."
+    Db.insertRow ("comments", {| task_id = taskId; user_id = Auth.id (); body = body |}) |> ignore
+    comments taskId

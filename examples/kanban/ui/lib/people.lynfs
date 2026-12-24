@@ -1,0 +1,52 @@
+module People
+
+type Person = { id: int; name: string; role: string; title: string; color: string; capacity: int }
+
+/// MC for Maya Chen.
+[<Shared>]
+let initials (name: string) : string =
+    name.Split ' ' |> Array.filter (fun word -> word <> "") |> Array.truncate 2 |> Array.map (fun word -> word.Substring(0, 1).ToUpperInvariant()) |> String.concat ""
+
+let people () : Person list = Db.query "SELECT id, name, role, title, color, capacity FROM users ORDER BY id"
+
+/// The accounts that the sign-in page and the sidebar offer. In production nobody sees them, unless it is a public demo.
+let demoPeople () : Person list = if Demo.isOpen then people () else []
+
+/// Written into the list of what happened.
+let note (what: string) : unit =
+    let who = match Auth.user () with Some user -> user.text "name" | None -> "Somebody"
+    Db.insertRow ("activity", {| who = who; what = what |}) |> ignore
+
+[<Rpc>]
+[<Public>]
+[<RateLimit(10, 60)>]
+let signInUser (email: string) (password: string) : unit =
+    match Auth.attempt (email.Trim().ToLowerInvariant()) password with
+    | Some user -> Auth.signIn user
+    | None -> fail 401 "Invalid email or password."
+
+/// Takes an account of the demo without a password.
+[<Rpc>]
+[<Public>]
+[<RateLimit(30, 60)>]
+let switchUser (id: int) : unit =
+    if not Demo.isOpen then fail 403 "Sign in with your email and password."
+    match Db.first<Row> ("SELECT * FROM users WHERE id = ?", id) with
+    | Some user -> Auth.signIn user
+    | None -> fail 404 "There is no such account."
+
+[<Rpc>]
+[<Public>]
+let signOutUser () : unit = Auth.signOut ()
+
+[<Rpc>]
+[<Permission "users.manage">]
+let addPerson (name: string) (email: string) (role: string) (password: string) : unit =
+    let name, email = name.Trim(), email.Trim().ToLowerInvariant()
+    validate [ "name", name, "required|max:80"
+               "email", email, "required|email|max:200"
+               "role", role, "required|in:admin,lead,member"
+               "password", password, "required|min:8|max:200" ]
+    if not (Db.rows ("SELECT id FROM users WHERE email = ?", email)).IsEmpty then fail 422 "There is an account with this email already."
+    Db.insertRow ("users", {| name = name; email = email; password = Auth.hashPassword password; role = role; title = "New here"; color = "#475569"; capacity = 16 |}) |> ignore
+    note $"added {name}"

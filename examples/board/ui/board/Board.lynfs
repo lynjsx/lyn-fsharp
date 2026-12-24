@@ -1,0 +1,97 @@
+open Team
+
+type Order =
+    | Added
+    | Points
+    | Title
+
+let Checklist (task: Task) (ticks: Set<string>) (onTick: string -> unit) =
+    let ticked (i: int) = ticks.Contains $"{task.id}:{i}"
+    let count = task.steps |> List.indexed |> List.filter (fun (i, _) -> ticked i) |> List.length
+
+    <div class="checklist">
+        <span class={if count = task.steps.Length then "progress all" else "progress"}>{count}/{task.steps.Length}</span>
+        {for i, step in List.indexed task.steps ->
+            <label key={i} class={if ticked i then "ticked" else ""}>
+                <input type="checkbox" checked={ticked i} onChange={fun _ -> onTick $"{task.id}:{i}"} />
+                {step}
+            </label>}
+    </div>
+
+/// A whole board that lives in the browser: nothing here asks the server after the page is there.
+let Board (initial: Task list) (team: Person list) =
+    let tasks = state initial
+    let order = state Added
+    let hideDone = state false
+    let draft = state ""
+    let opened = state (Set.empty: Set<int>)
+    let ticks = state (Set.empty: Set<string>)
+
+    let left = tasks |> List.filter (fun t -> not t.finished)
+    let shown =
+        let some = if hideDone then left else tasks
+        match order with
+        | Added -> some |> List.sortBy _.id
+        | Points -> some |> List.sortByDescending _.points
+        | Title -> some |> List.sortBy _.title.ToLowerInvariant()
+
+    let change id how = tasks <- tasks |> List.map (fun t -> if t.id = id then how t else t)
+
+    let add () =
+        let title = draft.Trim()
+        if title <> "" then
+            let id = (tasks |> List.fold (fun last t -> max last t.id) 0) + 1
+            let task = { id = id; title = title; points = 2; owner = id % team.Length + 1; finished = false; notes = ""; steps = [ "Plan"; "Build"; "Review" ] }
+            tasks <- tasks @ [ task ]
+            draft <- ""
+
+    <section class="board">
+        <header>
+            <h1>Sprint board</h1>
+            <Pill text={$"{left.Length} open"} tone="plain" />
+            <Pill text={$"{left |> List.sumBy _.points} pts left"} tone="big" />
+        </header>
+
+        <div class="toolbar">
+            <span>Sort:</span>
+            {for by, label in [ Added, "Added"; Points, "Points"; Title, "Title" ] ->
+                <button key={label} class={if order = by then "on" else ""} onClick={fun _ -> order <- by}>{label}</button>}
+            <label>
+                <input type="checkbox" checked={hideDone} onChange={fun _ -> hideDone <- not hideDone} />
+                {" "}Hide done
+            </label>
+        </div>
+
+        <ul class="tasks">
+            {for task in shown ->
+                let isOpen = opened.Contains task.id
+                let owner = team |> List.tryFind (fun p -> p.id = task.owner)
+                <li key={task.id} class={if task.finished then "card done" else "card"}>
+                    <div class="row">
+                        <input type="checkbox" checked={task.finished} aria-label="Done" onChange={fun _ -> change task.id (fun t -> { t with finished = not t.finished })} />
+                        <button class="title" onClick={fun _ -> opened <- if isOpen then opened.Remove task.id else opened.Add task.id}>
+                            {if isOpen then "▾ " else "▸ "}{task.title}
+                        </button>
+                        <Pill text={if task.points = 1 then "1 pt" else $"{task.points} pts"} tone={if task.points >= 5 then "big" else "plain"} />
+                        <button class="avatar-button" title="Reassign" onClick={fun _ -> change task.id (fun t -> { t with owner = t.owner % team.Length + 1 })}>
+                            <Avatar person={owner} />
+                        </button>
+                        <button class="remove" title="Remove" onClick={fun _ -> tasks <- tasks |> List.filter (fun t -> t.id <> task.id)}>×</button>
+                    </div>
+                    {if not task.steps.IsEmpty then
+                        <Checklist task={task} ticks={ticks} onTick={fun step -> ticks <- if ticks.Contains step then ticks.Remove step else ticks.Add step} />}
+                    {if isOpen then
+                        <div class="details">
+                            <p>{if task.notes = "" then "No notes." else task.notes}</p>
+                            <p class="owner">Owner: {match owner with Some p -> p.name | None -> "Nobody"} (click the initials to reassign)</p>
+                        </div>}
+                </li>}
+        </ul>
+
+        {if shown.IsEmpty then <p class="empty">{if hideDone then "Everything is done." else "No tasks yet."}</p>}
+
+        <form class="add" onSubmit={fun _ -> add ()}>
+            <input placeholder="New task" aria-label="New task" value={draft} onInput={fun e -> draft <- e.value} />
+            <button disabled={draft.Trim() = ""}>Add</button>
+        </form>
+    </section>
