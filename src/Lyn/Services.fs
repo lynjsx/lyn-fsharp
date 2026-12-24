@@ -21,7 +21,8 @@ module Cache =
     let forget (key: string) : unit = LynServer.Cache.LynCache.Forget key
     let clear () : unit = LynServer.Cache.LynCache.Flush()
 
-/// Mail, by the MAIL_... settings of .env. While developing, Studio shows it.
+/// Mail, by the server that `Setup.smtp` names in app/AppSetup.fs. Without one it isn't sent, only kept: while developing,
+/// Studio shows it.
 module Mail =
     /// `Mail.send "ann@example.com" "Welcome" (<p>Hello</p>)`
     let send (address: string) (subject: string) (body: LynNode) : unit = LynServer.Mail.LynMail.Send(address, subject, body.Html, null, null)
@@ -72,6 +73,14 @@ module MoreSetup =
             let config = AdminPanel.Config()
             change config
             app.Admin config |> ignore
+        /// The server that sends mail, and the sender's address. On port 465 the connection is encrypted from the start, on
+        /// others from the greeting on: `Setup.smtp "smtp.example.com" 587 "shop@example.com" "user" password`
+        let smtp (host: string) (port: int) (sender: string) (user: string) (password: string) : unit =
+            let driver = LynServer.Mail.LynMail.SmtpDriver(host, port, sender[sender.IndexOf '@' + 1 ..])
+            LynServer.Mail.LynMail.Use((if port = 465 then driver.ImplicitTls() else driver.StartTls()).Auth(user, password))
+            LynServer.Mail.LynMail.DefaultFrom sender
+        /// Mail goes to the terminal instead of to people.
+        let mailToTerminal () : unit = LynServer.Mail.LynMail.Use(LynServer.Mail.LynMail.LogDriver())
         /// A tab of the Admin Console: its icon, its place and what it says below its name.
         let adminTab (name: string) (icon: string) (order: int) (about: string) : unit = LynServer.AdminGroups.Group(name, icon, order, about)
         /// Where a service of the app runs, when that isn't here.

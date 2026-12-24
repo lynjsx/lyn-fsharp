@@ -46,11 +46,13 @@ You need the .NET SDK 11.0 and `make`, on Linux or macOS.
 git clone https://github.com/lynjsx/lyn-fsharp
 cd lyn-fsharp
 make
-mkdir -p ../my-app/ui/pages
+bin/lynfs new ../my-app
+bin/lynfs dev ../my-app
 ```
 
-Put the file above into `../my-app/ui/pages/index.lynfs`, an empty `{}` into `../my-app/lyn.json`, and start it with
-`bin/lynfs dev ../my-app`. Then open http://127.0.0.1:8080.
+Then open http://127.0.0.1:8080. With `lyn-fsharp/bin` in your `PATH` the command is `lynfs` everywhere. The
+[guides](docs/README.md) begin with [Getting started](docs/getting-started.md), and there are six finished apps in
+[examples/](examples): `bin/lynfs dev examples/kanban` starts one.
 
 Files may end in `.lfs` instead of `.lynfs`; it is the same language.
 
@@ -67,10 +69,13 @@ Files may end in `.lfs` instead of `.lynfs`; it is the same language.
 
 ## What works and what is missing
 
-Works and is tested: state, handlers, reactive markup, a server function, lists that the browser draws.
+Works and is tested: components, state, handlers and reactive markup, server functions, endpoints, pages and layouts,
+sessions and permissions, SQLite with migrations, live pages, the queue and the schedule, uploads, mail and the cache;
+the `lynfs` command with `new`, `dev`, `check`, `build` and the rest; Lyn Studio and Lyn Admin; and a
+[language server](docs/editors.md).
 
-Being built: the examples, Studio and Admin with F#'s names, the language server, the guides. The server part has all of
-Lyn C#'s features, but what isn't in the list above hasn't been tested from F# yet.
+Missing: an extension for VS Code, source maps, NuGet packages, releases. Other databases than SQLite, S3 and Redis are in the
+server part but haven't been tried from F#. The whole list is in [Limits](docs/limits.md).
 
 ## Working on it
 
@@ -81,7 +86,7 @@ npm ci --ignore-scripts
 make test
 ```
 
-The compiler is in `src/lynfs`, the library that apps see in `src/Lyn`, the server part in `server/`
+`make test-lsp` runs one suite. The compiler is in `src/lynfs`, the library that apps see in `src/Lyn`, the server part in `server/`
 ([what was changed in it](server/CHANGES.md)), and what pages load in `runtime/`.
 
 ## License

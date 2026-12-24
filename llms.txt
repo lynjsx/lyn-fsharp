@@ -1,0 +1,37 @@
+# Lyn F# (.lynfs)
+
+> The F# port of Lyn: components with markup and state in F#, drawn on the server, live in the browser. Version 0.1.0, incubating: early, not security-reviewed, may change. Needs the .NET SDK 11.0 (made with 11.0.101).
+
+## Files and commands
+- `ui/**/*.lynfs` or `.lfs` (the same), pages in `ui/pages` (`tasks/[id].lynfs` is `/tasks/7`, `layout.lynfs`, `not_found.lynfs`), F# in `app/`, start-up code in `app/AppSetup.fs` (`module AppSetup`, `let configure (app: LynApp) = ...`), settings in `lyn.json`, migrations in `database/migrations`. No `.fsproj`: the order of files is found by itself
+- `lynfs new|dev|serve|check|build|list|compile|make:page|make:component|make:crud|make:model|make:migration|make:job|migrate|migrate:rollback|migrate:status|queue:work|schedule:run|schedule:work|ui:list|ui:add|lsp`
+
+## Attributes
+- `[<Page "/jobs/{id}">]` on a component that says its address itself
+- `[<Route("/api/items", "POST")>]`: an endpoint; what it returns becomes JSON; a parameter `req: LynRequest` is the request, one record takes the whole body, `file: Upload` is a file
+- `[<Rpc>]`: callable from handlers. An endpoint and an `[<Rpc>]` function need one of `[<Public>]`, `[<Auth>]`, `[<Auth "ability">]`, `[<Permission "key">]`, or it is a compile error
+- `[<RateLimit(10, 60)>]`, `[<Middleware(typeof<X>)>]`, `[<Admin(Group = "Shop", Type = AdminType.Table, Title = "Orders")>]`
+- `[<Shared>]` on a function: it may run in the browser, so everybody can read it
+
+## Rules that are easy to get wrong
+- A component is a function with a capital letter that returns markup: `let Card (title: string) (children: LynNode) = <section>...</section>`. Parameters in groups of their own; `... option` may be left out of the tag. The last component of a file in `ui/pages` is the page
+- F# reads from top to bottom: an `[<Rpc>]` function stands above the component that calls it
+- Only `let x = state ...`, `context "name" ...` and `live "channel" (rpcCall ())` are reactive, and values computed from them. They need no `mutable`; handlers change them with `x <- ...`. Changing them outside a handler is an error
+- Markup is an expression without parentheses. Conditions: `{if a then <b>x</b>}` (no else needed right behind the brace); lists: `{for i in items -> <li key={i.id}>{i.name}</li>}`; `{match x with Some v -> <b>{v}</b> | None -> <></>}`
+- Handlers: `onClick={fun _ -> n <- n + 1}`, `onInput={fun e -> text <- e.value}`, `onSubmit={fun _ -> save ()}`
+- Lists are replaced, not changed: `items <- items @ [ x ]`
+- Attributes with values are F# in braces: `class={$"card {kind}"}`. `style` is CSS text. A `%` in `$"..."` is written `%%`
+- A handler waits for an `[<Rpc>]` function by itself; what it refuses is an exception: `e.Message`, `fieldErrors e`. For one that returns a task: `await (f x)`
+- What the browser part doesn't know of F#'s library is a compile error: compute it on the server
+- After signing in or out: `Browser.visit "/"`
+
+## Server
+- `fail 422 "text"`, `validate [ "email", email, "required|email|max:120" ]`
+- `Db.query<T>(sql, values...)`, `Db.first<T>`, `Db.rows`, `Db.run`, `Db.insertRow(table, {| a = 1 |})`, `Db.updateRow(table, id, {| a = 2 |})`, `Db.deleteRow`, `Db.transaction(fun () -> ...)`; a row has `text "name"`, `int "id"`, `bool "done"`
+- `Auth.attempt email password`, `Auth.signIn user`, `Auth.signOut ()`, `Auth.user ()`, `Auth.can "ability"`, `Auth.gate "ability" (fun user -> ...)`, `Auth.hashPassword text`; `Setup.sessions app` in `configure`
+- `Page.title`, `Page.head`, `Page.query "q"`, `Page.redirect "/path"`, `Page.status 404`
+- `LynResponse.Json(value, 201)`, `Answer.text`, `Answer.file name kind text`
+- `liveNotify "channel"`, `Cache.remember key seconds (fun () -> ...)`, `Queue.define name attempts (fun payload job -> ...)`, `Queue.dispatch name {| ... |}`, `Schedule.dailyAt name "04:10" (fun () -> ...)`, `Mail.send address subject (<p>...</p>)`, `Files.save key bytes`, `env "NAME"`
+
+## Guides
+- [All guides](docs/README.md), [what works in the browser](docs/browser-stdlib.md), [what is missing](docs/limits.md), [what an app has to do for its security](docs/security.md)

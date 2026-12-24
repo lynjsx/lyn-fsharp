@@ -1,0 +1,27 @@
+# Limits
+
+What is missing or different in 0.1.0.
+
+## In the browser part
+
+- Only what [the list](browser-stdlib.md) has works in handlers and in markup that follows state. Anything else is a
+  compile error. Compute it on the server: in a `let` that isn't built from state, or in an `[<Rpc>]` function.
+- `float32`, unsigned and small whole numbers, dates, `Regex`, `StringBuilder`, `seq { }` with `yield` in handlers, active
+  patterns, units of measure, computation expressions and classes of your own aren't there.
+- `call` reads records, lists, maps, options, texts, numbers and bools.
+- A component's body can't start a server call for the browser: only handlers can, and `call` and `live`.
+- `state`, `context`, `live` and `call` stand at the top of a component, as `let name = state ...`.
+
+## Elsewhere
+
+- A text with values in it that goes over several lines can't stand in markup: give it a name in a `let` before the
+  markup.
+- Two files that use each other are an error, as in F#: put what both need into a third.
+- A migration is compiled with the app, so a mistake in one stops the app.
+- A handler can't be debugged in the browser as F# yet: there are no source maps.
+- There is no VS Code extension, no formatter, no NuGet package and no template for `dotnet new`. Libraries go into `lib/`
+  as `.dll` files.
+- Studio doesn't run demos of components from the internet.
+- Windows hasn't been tried.
+- F# is the one of the .NET SDK that is installed. Lyn F# was made with the SDK 11.0.101; another version may have a
+  compiler service that Lyn doesn't fit.
