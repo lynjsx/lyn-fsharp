@@ -843,7 +843,8 @@ type Part(script: Script) =
                             | _ -> ()
                     x.Fill(t, codes, all |> List.map _.Type, e.Range, m.DisplayNameCore)
                 | None ->
-                    let name = (if m.IsExtensionMember || entity.StartsWith "Microsoft.FSharp" then key else entity[entity.LastIndexOf '.' + 1 ..] + "." + m.DisplayNameCore).Replace("Operators.", "")
+                    let name = (if m.IsExtensionMember || entity.StartsWith "Microsoft.FSharp" then key else entity[entity.LastIndexOf '.' + 1 ..] + "." + m.DisplayNameCore).Replace("ExtraTopLevelOperators.", "").Replace("Operators.", "").Replace("IntrinsicFunctions.SetArray", "a[i] <- x")
+                    if List.contains name [ "printfn"; "printf"; "eprintfn" ] && env.Handler then no e.Range $"{name} writes to the server's terminal. In a handler it is Browser.log"
                     no e.Range (if env.Handler then $"{name} runs on the server only. Work it out in a let of the component, or in a function with [<Rpc>]" else $"{name} runs on the server only, and this follows state, so the browser draws it. Work it out in a let before, or show it outside of what follows state")
 
     /// A server function, called as if it were here.

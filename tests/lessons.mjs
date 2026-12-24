@@ -18,6 +18,10 @@ async function guards() {
   check(!two.ok && two.out.includes('index.lynfs') && two.out.includes('two.lynfs'), 'two pages at one address name both files', two.out);
   const both = await said('both', 'let Index () = <b>1</b>\n', { 'ui/pages/index.lfs': 'let Other () = <b>2</b>\n' });
   check(!both.ok && both.out.includes('index.lynfs') && both.out.includes('index.lfs'), 'one page with both extensions names both files', both.out);
+  for (const kind of ['layout', 'not_found']) {
+    const r = await said(`both-${kind}`, 'let Index () = <b>1</b>\n', { [`ui/pages/${kind}.lynfs`]: kind === 'layout' ? 'let A (children: LynNode) = <b>{children}</b>\n' : 'let A () = <b>x</b>\n', [`ui/pages/${kind}.lfs`]: kind === 'layout' ? 'let B (children: LynNode) = <i>{children}</i>\n' : 'let B () = <i>x</i>\n' });
+    check(!r.ok && r.out.includes(`${kind}.lynfs`) && r.out.includes(`${kind}.lfs`), `two files for one ${kind}`, r.out);
+  }
 }
 
 async function browser() {
@@ -123,6 +127,105 @@ let Index () =
     const r = await ask(s, `/?at=${n}`);
     check(r.status === 500 && r.text.includes(`index.lynfs:${n}`), `the error of line ${n}`, `${r.status} ` + [...new Set(r.text.match(/index\.lynfs:\d+/g) || [])].join(' '));
   }
+  await s.stop();
+}
+
+/**
+ * The same for every kind of place, also behind markup and texts of several lines: each one is made to fail in turn.
+ * F# knows the line on which a statement begins: (*-1*) says that this one does so a line earlier.
+ */
+async function places() {
+  const code = `module Places
+
+open System
+
+type Box = { a: string; b: string }
+
+let private at (n: int) = if Page.query "at" = string n then failwith "stop" else string n
+
+let private long = """first
+  second
+third"""
+
+let Small (text: string) (children: LynNode) =
+    <u title={long}>
+        {text}
+        {children}
+    </u>
+
+/// A remark
+/// of two lines
+let private work (x: int) =
+    let one = at @
+    let two =
+        [ "a"
+          at @ ] (*-2*)
+    (* a comment
+       of lines *)
+    let box =
+        { a = at @ (*-1*)
+          b =
+            at @ (*-3*) }
+    for i in 1 .. 2 do
+        at @ |> ignore
+    match x with
+    | 1 ->
+        at @ + box.a
+    | _ when at @ = "" ->
+        "never"
+    | _ ->
+        if x > 5 then
+            at @
+        else
+            at @
+
+let private later () = task {
+    let! x = System.Threading.Tasks.Task.FromResult 1
+    let y = at @
+    return y }
+
+[<Page "/">]
+let Index () =
+    let n = state 1
+    let text =
+        at @ (*-1*)
+    let double = n * 2
+    let w = work 1 + work 2 + work 7
+    let t = later().Result
+    <main class={at @}
+          id="x">
+        <Small
+            text={at @ (*-1*)}>
+            <b>{at @}</b>
+            {// a remark
+             at @}
+        </Small>
+        <p onClick={fun _ -> n <- n + 1}>{n} {double}</p>
+        {match w with
+         | "" -> <i>nothing</i>
+         | _ ->
+            <i>
+                {at @}
+            </i>}
+        {for x in [ 1; 2 ] do
+            let y = at @
+            <li key={x}>{y}</li>}
+        {[ "a"; at @ ] |> List.length}
+        {t}{text}
+        <textarea value={at @} />
+    </main>
+`.split('\n').map((l, i) => l.replace('@', i + 1));
+  const lines = code.flatMap((l, i) => /\bat \d/.test(l) ? [i + 1] : []);
+  const s = await serve(app('places', { 'ui/pages/index.lynfs': code.join('\n') }));
+  const page = await ask(s, '/');
+  check(page.status === 200 && page.text.includes('first\n  second\nthird'), 'a page with all of them', page.text.slice(0, 1500));
+  const wrong = [];
+  for (const at of lines) {
+    const n = at + +(/\(\*(-\d)\*\)/.exec(code[at - 1])?.[1] || 0);
+    const r = await ask(s, `/?at=${at}`);
+    if (r.status !== 500 || !r.text.includes(`index.lynfs:${n}`)) wrong.push(`${at}: ${r.status} ${[...new Set(r.text.match(/index\.lynfs:\d+/g) || [])].join(' ')}`);
+  }
+  check(lines.length > 18 && !wrong.length, `the errors of ${lines.length} places name their lines`, wrong.join('\n       '));
   await s.stop();
 }
 
@@ -299,6 +402,6 @@ async function long() {
 }
 
 const only = process.argv.slice(2);
-const all = [guards, browser, lines, ownNames, calls, plain, server, long].filter(f => !only.length || only.includes(f.name));
+const all = [guards, browser, lines, places, ownNames, calls, plain, server, long].filter(f => !only.length || only.includes(f.name));
 await Promise.all([0, 1].map(async () => { for (let f; (f = all.shift());) try { await f(); } catch (e) { check(false, f.name, String(e.stack || e)); } }));
 done('lessons');

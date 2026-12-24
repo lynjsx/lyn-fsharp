@@ -244,7 +244,7 @@ if (!only) {
     if (code.startsWith('module AppSetup')) files['app/AppSetup.fs'] = code;
     else if (/^(app \|>|Setup\.)/m.test(code)) files[`app/Sample${n}.fs`] = `module Sample${n}\n\nopen Lyn\n\nlet sample (app: LynApp) =\n    ignore app\n${deeper(code)}\n`;
     else if (/^(\[ )?\{\|/.test(code)) files[`ui/api/sample${n}.lynfs`] = `[<Route "/api/sample${n}">]\n[<Public>]\nlet sample${n} () =\n${deeper(code)}\n`;
-    else if (/^(\/\/.*\n)?</.test(code)) files[`ui/components/Sample${n}.lynfs`] = `[<Rpc>]\n[<Public>]\nlet remove (_id: int) : unit = ()\n\nlet SprintAnalytics (projectId: int) = <i>{projectId}</i>\n\nlet Sample${n} (id: int) (projectId: int) =\n    <main>\n${deeper(deeper(code.replace(/^\/\/.*$/gm, '')))}\n    </main>\n`;
+    else if (/^(\/\/.*\n)?</.test(code)) files[`ui/components/Sample${n}.lynfs`] = `[<Rpc>]\n[<Public>]\nlet remove (_id: int) : unit = ()\n\nlet Sample${n} (id: int) (projectId: int) =\n    <main>\n${deeper(deeper(code.replace(/^\/\/.*$/gm, '').replace(' projectId={projectId}', '')))}\n    </main>\n`;
     else files[`ui/api/sample${n}.lynfs`] = `module Api${n}\n\n${code}\n`;
   });
   const r = await run(['check', app('admin-docs', files, { bootstrap: 'app/AppSetup.fs' })]);

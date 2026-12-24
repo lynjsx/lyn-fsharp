@@ -440,7 +440,14 @@ type Emitter(u: Unit1, index: Index, plan: Plan option) =
         if m = Int32.MaxValue then 0 else m
 
     /// An error in { ... } is one of the line where its code begins, not of the line with the brace.
-    let code (h: Hole) = (let mutable i = h.From in (while i < h.To && Char.IsWhiteSpace src.Text[i] do i <- i + 1); if i < h.To then i else h.From)
+    let code (h: Hole) =
+        let rec go i =
+            if i >= h.To then h.From
+            elif Char.IsWhiteSpace src.Text[i] then go (i + 1)
+            elif String.CompareOrdinal(src.Text, i, "//", 0, 2) = 0 then (let n = src.Text.IndexOf('\n', i) in if n < 0 then h.From else go (n + 1))
+            elif String.CompareOrdinal(src.Text, i, "(*", 0, 2) = 0 then (let n = src.Text.IndexOf("*)", i + 2) in if n < 0 then h.From else go (n + 2))
+            else i
+        go h.From
 
     /// 1 .. 5, which F# takes in [ ] but not in ( ).
     let isRange (a: int, b: int) =
