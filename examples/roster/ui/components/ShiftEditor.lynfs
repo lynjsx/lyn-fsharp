@@ -1,0 +1,72 @@
+open System
+open Shifts
+
+/// The window for one shift. What speaks against it is asked for after each change, and again when it is saved.
+let ShiftEditor (shift: Shift) (roster: Roster) (onClose: string -> unit) =
+    let draft = state shift
+    let found = state { blocked = []; warnings = [] }
+    let problem = state ""
+
+    let change (next: Shift) =
+        draft <- next
+        problem <- ""
+        try
+            found <- previewShift next
+        with e -> problem <- e.Message
+
+    let save () =
+        try
+            let said = saveShift draft
+            onClose (if said.warnings.IsEmpty then "Saved." else "Saved, but: " + String.concat " " said.warnings)
+        with e -> problem <- e.Message
+
+    let remove () =
+        try
+            deleteShift draft.id
+            onClose "The shift is deleted."
+        with e -> problem <- e.Message
+
+    <div class="modal-backdrop" style="z-index:50" onClick={fun _ -> onClose ""}>
+        <div class="modal-card" role="dialog" aria-modal="true" aria-label="Shift" onClick={fun e -> e.stopPropagation ()}>
+            <div class="modal-head">
+                <h2>{if draft.id = 0 then "New shift" else "Edit shift"}</h2>
+                <button type="button" class="btn btn-sm btn-ghost" aria-label="Close" onClick={fun _ -> onClose ""}>×</button>
+            </div>
+            <form class="stack" onSubmit={fun _ -> save ()}>
+                <div class="form-grid">
+                    <label class="field"><span>Who</span>
+                        <select name="employee" value={defaultArg draft.employee 0} onChange={fun e -> change { draft with employee = (match int e.value with 0 -> None | id -> Some id) }}>
+                            <option value="0">Nobody yet: an open shift</option>
+                            {for p in roster.employees -> <option key={p.id} value={p.id}>{p.name}, {p.title}</option>}
+                        </select>
+                    </label>
+                    <label class="field"><span>Department</span>
+                        <select name="department" value={draft.department} onChange={fun e -> change { draft with department = int e.value }}>
+                            {for d in roster.departments -> <option key={d.id} value={d.id}>{d.name}</option>}
+                        </select>
+                    </label>
+                    <label class="field"><span>Day</span>
+                        <select name="day" value={draft.day} onChange={fun e -> change { draft with day = e.value }}>
+                            {for d in roster.days -> <option key={d.date} value={d.date}>{d.name}, {d.label}</option>}
+                        </select>
+                    </label>
+                    <label class="field"><span>Break in minutes</span>
+                        <input name="pause" type="number" min="0" max="180" value={draft.pause} onChange={fun e -> change { draft with pause = (match Int32.TryParse e.value with | true, n -> n | _ -> 0) }} />
+                    </label>
+                    <label class="field"><span>From</span><input name="start" type="time" required value={draft.start} onChange={fun e -> change { draft with start = e.value }} /></label>
+                    <label class="field"><span>To</span><input name="finish" type="time" required value={draft.finish} onChange={fun e -> change { draft with finish = e.value }} /></label>
+                </div>
+                <label class="field"><span>Notes</span><input name="notes" maxlength="200" value={draft.notes} onInput={fun e -> draft <- { draft with notes = e.value }} /></label>
+                <div class="compliance-box">
+                    <div class="small muted">Paid: <strong>{if draft.start = "" || draft.finish = "" then "-" else hours (paid draft)} h</strong></div>
+                    {for text in found.blocked -> <div key={text} class="alert alert-danger">{text}</div>}
+                    {for text in found.warnings -> <div key={text} class="alert alert-warn">{text}</div>}
+                    {if problem <> "" then <div class="alert alert-danger" role="alert">{problem}</div>}
+                </div>
+                <div class="modal-foot">
+                    {if draft.id <> 0 then <button type="button" class="btn btn-danger" onClick={fun _ -> remove ()}>Delete</button> else <span></span>}
+                    <button class="btn btn-primary" disabled={not found.blocked.IsEmpty}>Save</button>
+                </div>
+            </form>
+        </div>
+    </div>

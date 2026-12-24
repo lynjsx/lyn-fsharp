@@ -1,0 +1,125 @@
+open System
+open People
+open Requests
+open Shifts
+
+type Colleague = { id: int; name: string }
+
+let RequestList (decides: bool) =
+    let list = live "requests" (requests ())
+    let toast = context "toast" ""
+    let show = state "pending"
+    let shown = list |> List.filter (fun r -> show = "all" || r.status = show)
+
+    let answer (r: Request) approve =
+        try
+            list <- decide r.kind r.id approve
+            toast <- if approve then "Approved." else "Rejected."
+        with e -> toast <- e.Message
+
+    <>
+        <header class="page-head">
+            <div><h1>Swaps &amp; time off</h1><p class="muted">{if decides then "What waits for your decision" else "Your requests, and swaps with you"}</p></div>
+            <div class="seg">
+                {for s in [ "pending"; "approved"; "rejected"; "all" ] -> <button key={s} type="button" class={if show = s then "seg-btn active" else "seg-btn"} onClick={fun _ -> show <- s}>{s}</button>}
+            </div>
+        </header>
+        <section class="panel">
+            {if shown.IsEmpty then <p class="muted none">Nothing here.</p>}
+            <div class="req-list">
+                {for r in shown ->
+                    <div key={r.key} class="req-card">
+                        <div class="row-between"><strong>{r.who}</strong><span class={$"pill pill-{r.status}"}>{r.status}</span></div>
+                        <div class="small muted">{if r.kind = "swap" then "Swap: " else "Time off: "}{r.what}</div>
+                        <p class="req-reason">{r.reason}</p>
+                        {if r.status = "pending" && decides && not r.mine then
+                            <div class="row-gap">
+                                <button type="button" class="btn btn-sm btn-primary" onClick={fun _ -> answer r true}>Approve</button>
+                                <button type="button" class="btn btn-sm btn-danger" onClick={fun _ -> answer r false}>Reject</button>
+                            </div>
+                         elif r.reviewer <> "" then <div class="small muted">Decided by {r.reviewer}</div>}
+                    </div>}
+            </div>
+        </section>
+    </>
+
+let SwapForm (mine: Shift list) (colleagues: Colleague list) =
+    let toast = context "toast" ""
+    let shift = state 0
+    let taker = state 0
+    let why = state ""
+    let problem = state ""
+
+    let send () =
+        try
+            askForSwap shift taker why
+            why <- ""
+            shift <- 0
+            taker <- 0
+            problem <- ""
+            toast <- "Your request is sent."
+        with e -> problem <- e.Message
+
+    <form class="stack swap" onSubmit={fun _ -> send ()}>
+        <label class="field"><span>Your shift</span>
+            <select name="shift" value={shift} onChange={fun e -> shift <- int e.value}>
+                <option value="0">Choose one</option>
+                {for s in mine -> <option key={s.id} value={s.id}>{s.day}, {s.start}-{s.finish}</option>}
+            </select>
+        </label>
+        <label class="field"><span>Who takes it</span>
+            <select name="to" value={taker} onChange={fun e -> taker <- int e.value}>
+                <option value="0">Choose somebody</option>
+                {for c in colleagues -> <option key={c.id} value={c.id}>{c.name}</option>}
+            </select>
+        </label>
+        <label class="field"><span>Why</span><input name="why" value={why} maxlength="300" onInput={fun e -> why <- e.value} /></label>
+        {if problem <> "" then <div class="alert alert-danger" role="alert">{problem}</div>}
+        <button class="btn btn-primary">Ask</button>
+    </form>
+
+let TimeOffForm (from: string) (until: string) =
+    let toast = context "toast" ""
+    let first = state from
+    let last = state until
+    let reason = state ""
+    let problem = state ""
+
+    let send () =
+        try
+            askForTimeOff first last reason
+            reason <- ""
+            problem <- ""
+            toast <- "Your request is sent."
+        with e -> problem <- e.Message
+
+    <form class="stack off" onSubmit={fun _ -> send ()}>
+        <div class="form-grid">
+            <label class="field"><span>First day</span><input name="first" type="date" value={first} onInput={fun e -> first <- e.value} /></label>
+            <label class="field"><span>Last day</span><input name="last" type="date" value={last} onInput={fun e -> last <- e.value} /></label>
+        </div>
+        <label class="field"><span>Why</span><input name="reason" value={reason} maxlength="300" onInput={fun e -> reason <- e.value} /></label>
+        {if problem <> "" then <div class="alert alert-danger" role="alert">{problem}</div>}
+        <button class="btn btn-primary">Ask</button>
+    </form>
+
+[<Page "/requests">]
+[<Auth>]
+let RequestPage () =
+    let mine = myShifts ()
+    Page.title "Swaps & time off · ShiftGrid"
+
+    <div class="page">
+        <RequestList decides={isAllowed "requests.review"} />
+        <div class="two-col">
+            <section class="panel">
+                <h2>Swap a shift</h2>
+                {if mine.IsEmpty then <p class="muted">You have no more shifts in this week.</p>
+                 else <SwapForm mine={mine} colleagues={Db.query ("SELECT id, name FROM users WHERE id <> ? ORDER BY name", Auth.id ())} />}
+            </section>
+            <section class="panel">
+                <h2>Ask for time off</h2>
+                <TimeOffForm from={written (DateTime.Today.AddDays 7.0)} until={written (DateTime.Today.AddDays 8.0)} />
+            </section>
+        </div>
+    </div>

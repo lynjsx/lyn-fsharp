@@ -1,0 +1,42 @@
+open People
+
+let SignIn (accounts: Person list) (next: string) =
+    let joining = state false
+    let name = state ""
+    let email = state ""
+    let password = state ""
+    let problem = state ""
+
+    let enter account =
+        try
+            match account with
+            | Some id -> switchUser id
+            | None -> if joining then signUp name email password else signInUser email password
+            Browser.visit next
+        with e -> problem <- e.Message
+
+    let turn () =
+        joining <- not joining
+        problem <- ""
+
+    <div class="login">
+        <h1>{if joining then "Join" else "Sign in"}</h1>
+        <form onSubmit={fun _ -> enter None}>
+            {if joining then <label>Name<input name="name" value={name} onInput={fun e -> name <- e.value} /></label>}
+            <label>Email<input name="email" type="email" required value={email} onInput={fun e -> email <- e.value} /></label>
+            <label>Password<input name="password" type="password" required value={password} onInput={fun e -> password <- e.value} /></label>
+            {if problem <> "" then <p class="alert" role="alert">{problem}</p>}
+            <button class="button">{if joining then "Join" else "Sign in"}</button>
+            <button type="button" class="small join" onClick={fun _ -> turn ()}>{if joining then "I have an account" else "I am new here"}</button>
+        </form>
+        {if not accounts.IsEmpty then
+            <div class="accounts">
+                <p class="muted">Or take an account of the demo</p>
+                {for p in accounts -> <button type="button" class="small" onClick={fun _ -> enter (Some p.id)}>{p.name}, {p.role}</button>}
+            </div>}
+    </div>
+
+[<Page "/login">]
+let Login () =
+    Page.title "Sign in · Commons"
+    <SignIn accounts={demoPeople ()} next={match Page.query "next" with "" -> "/" | page -> page} />

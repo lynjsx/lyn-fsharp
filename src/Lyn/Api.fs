@@ -115,7 +115,7 @@ type Db private () =
     /// The query builder of a table.
     static member table(name: string) = LynDb.Table name
     /// All of it or nothing: an exception takes back what was written.
-    static member transaction(work: unit -> 'T) : 'T = LynDb.Transaction(Func<LynDb.Conn, 'T>(fun _ -> work ()))
+    static member transaction(work: unit -> 'T) : 'T = LynDb.Transaction(Func<LynDb.Conn, 'T>(fun _ -> work ()), true)
     static member hasTable(name: string) = LynDb.HasTable name
 
 /// What the page says about itself, and how it was asked for.
@@ -158,8 +158,9 @@ module Auth =
 /// Who may do what, for `[<Permission>]`, permission="..." and isAllowed.
 module Permissions =
     type private P = LynServer.Permissions
-    /// Says what the visitor of this request may do; Lyn's own tables of roles aren't asked then.
-    let resolve (allowed: unit -> string list) : unit = P.ResolveUsing(fun _ -> List<string>(allowed ()))
+    /// Says what an account may do, None is a guest; Lyn's own tables of roles aren't asked then.
+    let resolve (allowed: Row option -> string list) : unit =
+        P.ResolveUsing(fun user -> List<string>(allowed (match user with :? Dict as d -> Some(Row d) | _ -> None)))
     /// Names a permission for the screen where roles are edited.
     let define (key: string) (label: string) (group: string) : unit = P.Define(key, label, group)
 

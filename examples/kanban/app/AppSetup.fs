@@ -28,8 +28,8 @@ let configure (app: LynApp) =
           "users.manage", "Manage accounts"
           "admin.access", "Open Lyn Admin" ] do
         Permissions.define key label (key.Split('.')[0])
-    Permissions.resolve (fun () ->
-        match Auth.user () |> Option.map (fun u -> u.text "role") with
+    Permissions.resolve (fun user ->
+        match user |> Option.map (fun u -> u.text "role") with
         | Some "admin" -> admins
         | Some "lead" -> leads
         | Some "member" -> everybody

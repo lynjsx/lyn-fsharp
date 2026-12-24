@@ -397,11 +397,11 @@ if (wanted('coop')) {
   await called(s, 'switchUser', [1], 403, 'nobody signs in without a password in production');
   const signIn = async name => (await called(s, 'signInUser', [`${name}@harbor.example`, PRODUCTION.DEMO_PASSWORD], 200, name)).cookie;
   const omar = await signIn('omar'), treasurer = await signIn('tessa'), board = await signIn('bram');
-  await called(s, 'record', [4, 'in', '100'], 403, 'a member doesn\'t write in the book', omar);
-  await called(s, 'record', [4, 'back', '100'], 403, 'nor pays back without money', omar);
-  await called(s, 'record', [1, 'in', '100'], 403, 'the treasurer doesn\'t write in their own', treasurer);
-  await called(s, 'record', [4, 'out', '-100'], 422, 'no amount below zero', treasurer);
-  await called(s, 'record', [4, 'out', '1000.01'], 409, 'nor more than there is', treasurer);
+  await called(s, 'record', [4, 'PaidIn', '100'], 403, 'a member doesn\'t write in the book', omar);
+  await called(s, 'record', [4, 'PaidBack', '100'], 403, 'nor pays back without money', omar);
+  await called(s, 'record', [1, 'PaidIn', '100'], 403, 'the treasurer doesn\'t write in their own', treasurer);
+  await called(s, 'record', [4, 'PaidOut', '-100'], 422, 'no amount below zero', treasurer);
+  await called(s, 'record', [4, 'PaidOut', '1000.01'], 409, 'nor more than there is', treasurer);
   await called(s, 'decide', [1, true], 403, 'the treasurer doesn\'t decide', treasurer);
   await called(s, 'decide', [1, true], 403, 'nor does who asked', omar);
   await called(s, 'waitingLoans', [], 403, 'nor do members see the loans of others', omar);
@@ -410,7 +410,7 @@ if (wanted('coop')) {
   await called(s, 'decide', [2, true], 403, 'but not decide about it', board);
   const twice = await Promise.all([1, 2].map(() => rpc(s, 'decide', [1, true], { cookie: board })));
   same(twice.map(x => x.status).sort(), [200, 409], 'coop: a loan is paid once');
-  const out = await Promise.all([1, 2, 3].map(() => rpc(s, 'record', [4, 'out', '600'], { cookie: treasurer })));
+  const out = await Promise.all([1, 2, 3].map(() => rpc(s, 'record', [4, 'PaidOut', '600'], { cookie: treasurer })));
   same(out.map(x => x.status).sort(), [200, 409, 409], 'coop: savings are paid out once');
   same((({ savings, due }) => [savings, due])((await rpc(s, 'myBook', [], { cookie: omar })).json.result), [40000, 150000], 'coop: the book is right');
   await s.stop();

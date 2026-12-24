@@ -1,0 +1,236 @@
+module Shifts
+
+open System
+open System.Globalization
+
+type Department = { id: int; code: string; name: string; color: string; target: int }
+
+type Shift =
+    { id: int
+      employee: int option
+      department: int
+      day: string
+      start: string
+      finish: string
+      pause: int
+      status: string
+      notes: string }
+
+type Employee = { id: int; name: string; title: string; department: int; maxHours: int; off: string list }
+type Day = { date: string; name: string; label: string; today: bool; weekend: bool }
+
+/// cost: what the week costs in cents; None for those who may not see pay.
+type Roster =
+    { week: string
+      label: string
+      before: string
+      after: string
+      days: Day list
+      departments: Department list
+      employees: Employee list
+      shifts: Shift list
+      cost: int option }
+
+/// What speaks against a shift: blocked are reasons to refuse it, warnings aren't.
+type Check = { blocked: string list; warnings: string list }
+
+[<Shared>]
+let minutes (time: string) : int = int (time.Substring(0, 2)) * 60 + int (time.Substring(3, 2))
+
+/// Paid minutes. A shift that ends before it begins ends on the next day.
+[<Shared>]
+let paid (s: Shift) : int =
+    let length = minutes s.finish - minutes s.start
+    max 0 ((if length <= 0 then length + 24 * 60 else length) - s.pause)
+
+/// 7.5 for 450
+[<Shared>]
+let hours (minutes: int) : string = if minutes % 60 = 0 then $"{minutes / 60}" else $"{minutes / 60}.{minutes % 60 * 10 / 60}"
+
+[<Shared>]
+let worked (shifts: Shift list) : int = shifts |> List.sumBy paid
+
+[<Shared>]
+let color (department: int) (all: Department list) : string =
+    match all |> List.tryFind (fun d -> d.id = department) with
+    | Some found -> found.color
+    | None -> "#64748b"
+
+let written (day: DateTime) : string = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+
+let readDay (text: string) : DateTime option =
+    match DateTime.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None) with
+    | true, day -> Some day
+    | _ -> None
+
+let monday (week: string) : DateTime =
+    let day = readDay week |> Option.defaultValue DateTime.Today
+    day.AddDays(-float ((int day.DayOfWeek + 6) % 7))
+
+let private columns = "id, employee_id AS employee, department_id AS department, day, start, finish, pause, status, notes"
+
+let findShift (id: int) : Shift =
+    match Db.first<Shift> ($"SELECT {columns} FROM shifts WHERE id = ?", id) with
+    | Some shift -> shift
+    | None -> fail 404 "This shift is gone."
+
+let departments () : Department list = Db.query "SELECT id, code, name, color, target FROM departments ORDER BY id"
+
+/// The shifts of a week as the visitor may see them: drafts only for those who plan.
+[<Rpc>]
+[<Auth>]
+let weekRoster (week: string) : Roster =
+    let from = monday week
+    let days = [ for i in 0..6 -> from.AddDays(float i) ]
+    let first, last = written from, written days[6]
+    let short (day: DateTime) = day.ToString("MMM d", CultureInfo.InvariantCulture)
+    let shifts =
+        Db.query<Shift> ($"SELECT {columns} FROM shifts WHERE day BETWEEN ? AND ? ORDER BY day, start, id", first, last)
+        |> List.filter (fun s -> s.status <> "draft" || isAllowed "shifts.manage")
+    let off = Db.rows ("SELECT user_id, first, last FROM time_off WHERE status = 'approved' AND first <= ? AND last >= ?", last, first)
+    let users = Db.rows "SELECT * FROM users ORDER BY department_id, name"
+    let rates = Map.ofList [ for u in users -> u.int "id", u.int "rate_cents" ]
+    let costOf (s: Shift) =
+        match s.employee with
+        | Some who -> paid s * rates[who] / 60
+        | None -> 0
+    { week = first
+      label = $"{short from} - {short days[6]} {days[6].Year}"
+      before = written (from.AddDays -7.0)
+      after = written (from.AddDays 7.0)
+      days =
+        [ for d in days ->
+              { date = written d
+                name = d.ToString("ddd", CultureInfo.InvariantCulture)
+                label = short d
+                today = (d = DateTime.Today)
+                weekend = (d.DayOfWeek = DayOfWeek.Saturday || d.DayOfWeek = DayOfWeek.Sunday) } ]
+      departments = departments ()
+      employees =
+        [ for u in users ->
+              let isOff (day: string) = off |> List.exists (fun o -> o.int "user_id" = u.int "id" && day >= o.text "first" && day <= o.text "last")
+              { id = u.int "id"
+                name = u.text "name"
+                title = u.text "title"
+                department = u.int "department_id"
+                maxHours = u.int "max_hours"
+                off = days |> List.map written |> List.filter isOff } ]
+      shifts = shifts
+      cost = if isAllowed "pay.view" then Some(shifts |> List.sumBy costOf) else None }
+
+/// When a shift begins and ends
+let private span (s: Shift) : DateTime * DateTime =
+    let day = DateTime.ParseExact(s.day, "yyyy-MM-dd", CultureInfo.InvariantCulture)
+    let start, finish = day.AddMinutes(float (minutes s.start)), day.AddMinutes(float (minutes s.finish))
+    start, (if finish > start then finish else finish.AddDays 1.0)
+
+/// Looks at what else the employee has: other shifts, days off, the hours of the week.
+let check (s: Shift) : Check =
+    match s.employee with
+    | None -> { blocked = []; warnings = [] }
+    | Some who ->
+        match Db.first<Row> ("SELECT name, max_hours FROM users WHERE id = ?", who) with
+        | None -> { blocked = [ "There is no such employee." ]; warnings = [] }
+        | Some employee ->
+            let name, limit = employee.text "name", employee.int "max_hours"
+            let from = monday s.day
+            let near =
+                Db.query<Shift> ($"SELECT {columns} FROM shifts WHERE employee_id = ? AND id <> ? AND day BETWEEN ? AND ?", who, s.id, written (from.AddDays -1.0), written (from.AddDays 7.0))
+            let start, finish = span s
+            let overlaps (other: Shift) = let a, b = span other in start < b && a < finish
+            let rest (other: Shift) = let a, b = span other in min (abs (start - b).TotalHours) (abs (a - finish).TotalHours)
+            let off = Db.rows ("SELECT id FROM time_off WHERE user_id = ? AND status = 'approved' AND first <= ? AND last >= ?", who, s.day, s.day)
+            let inWeek = near |> List.filter (fun o -> o.day >= written from && o.day <= written (from.AddDays 6.0))
+            let week = worked (s :: inWeek)
+            { blocked =
+                [ for other in near |> List.filter overlaps do $"{name} works {other.start}-{other.finish} on {other.day} already."
+                  if not off.IsEmpty then $"{name} has this day off." ]
+              warnings =
+                [ for other in near do
+                      if not (overlaps other) && rest other < 10.0 then $"Less than 10 hours of rest beside the shift on {other.day}."
+                  if week > limit * 60 then $"{hours week} h in this week, over the limit of {limit} h." ] }
+
+let private valid (s: Shift) : Shift =
+    validate [ "day", s.day, "required"
+               "status", s.status, "required|in:draft,published,open"
+               "notes", s.notes, "max:200"
+               "pause", string s.pause, "integer|min:0|max:180" ]
+    let isTime (text: string) = Text.RegularExpressions.Regex.IsMatch(text, @"\A([01][0-9]|2[0-3]):[0-5][0-9]\z")
+    if not (isTime s.start && isTime s.finish) then fail 422 "A time is written like 08:30."
+    if (readDay s.day).IsNone then fail 422 "There is no such day."
+    if not (departments () |> List.exists (fun d -> d.id = s.department)) then fail 422 "There is no such department."
+    // Somebody's shift isn't open, and nobody's is
+    let status = if s.employee.IsNone then "open" elif s.status = "open" then "draft" else s.status
+    { s with status = status; notes = s.notes.Trim() }
+
+[<Rpc>]
+[<Permission "shifts.manage">]
+let previewShift (s: Shift) : Check = check (valid s)
+
+[<Rpc>]
+[<Permission "shifts.manage">]
+let saveShift (s: Shift) : Check =
+    let found =
+        Db.transaction (fun () ->
+            let shift = valid s
+            let found = check shift
+            if not found.blocked.IsEmpty then fail 409 (String.concat " " found.blocked)
+            let row =
+                {| employee_id = shift.employee; department_id = shift.department; day = shift.day; start = shift.start; finish = shift.finish
+                   pause = shift.pause; status = shift.status; notes = shift.notes |}
+            if shift.id = 0 then Db.insertRow ("shifts", row) |> ignore
+            elif Db.updateRow ("shifts", shift.id, row) = 0 then fail 404 "This shift is gone."
+            found)
+    liveNotify "roster"
+    found
+
+/// A shift is dropped on another day or person.
+[<Rpc>]
+[<Permission "shifts.manage">]
+let moveShift (id: int) (employee: int option) (day: string) : Check = saveShift { findShift id with employee = employee; day = day }
+
+[<Rpc>]
+[<Permission "shifts.manage">]
+let deleteShift (id: int) : unit =
+    if Db.deleteRow ("shifts", id) = 0 then fail 404 "This shift is gone."
+    liveNotify "roster"
+
+[<Rpc>]
+[<Permission "shifts.manage">]
+let publishWeek (week: string) : int =
+    let first, last = written (monday week), written ((monday week).AddDays 6.0)
+    Db.run ("UPDATE shifts SET status = 'published' WHERE status = 'draft' AND day BETWEEN ? AND ?", first, last) |> ignore
+    liveNotify "roster"
+    (Db.query<int> ("SELECT count(*) FROM shifts WHERE status = 'published' AND day BETWEEN ? AND ?", first, last)).Head
+
+/// An open shift for whoever is signed in. Two people press at once: the transaction gives it to one.
+[<Rpc>]
+[<Permission "shifts.claim">]
+let claimShift (id: int) : unit =
+    let me = Auth.id ()
+    Db.transaction (fun () ->
+        let s = findShift id
+        if s.employee.IsSome then fail 409 "Somebody else has this shift now."
+        let found = check { s with employee = Some me }
+        if not found.blocked.IsEmpty then fail 409 (String.concat " " found.blocked)
+        Db.updateRow ("shifts", id, {| employee_id = me; status = "published" |}) |> ignore)
+    liveNotify "roster"
+
+[<Rpc>]
+[<Permission "shifts.manage">]
+let startFilling (week: string) : string = Queue.dispatch "fill-open-shifts" {| week = written (monday week) |}
+
+/// Gives each open shift to the first of its department who can take it without a warning.
+let fillOpenShifts (week: string) (progress: int -> int -> unit) : int =
+    let first, last = written (monday week), written ((monday week).AddDays 6.0)
+    let opened = Db.query<Shift> ($"SELECT {columns} FROM shifts WHERE employee_id IS NULL AND day BETWEEN ? AND ? ORDER BY day", first, last)
+    let fill i (s: Shift) =
+        let fits id = let found = check { s with employee = Some id } in found.blocked.IsEmpty && found.warnings.IsEmpty
+        let taker = Db.query<int> ("SELECT id FROM users WHERE department_id = ? AND role = 'staff' ORDER BY id", s.department) |> List.tryFind fits
+        let given =
+            match taker with
+            | Some id -> Db.run ("UPDATE shifts SET employee_id = ?, status = 'draft' WHERE id = ? AND employee_id IS NULL", id, s.id)
+            | None -> 0
+        progress (i + 1) opened.Length
+        given
+    opened |> List.mapi fill |> List.sum

@@ -1,0 +1,26 @@
+open People
+
+let SignOut () =
+    let leave () =
+        signOutUser ()
+        Browser.visit "/"
+
+    <button type="button" class="small" onClick={fun _ -> leave ()}>Sign out</button>
+
+let Layout (children: LynNode) =
+    Page.title "Commons"
+    Page.head "<link rel=\"stylesheet\" href=\"/style.css\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+
+    <div class="shell">
+        <header class="top">
+            <a class="brand" href="/">Commons</a>
+            <form class="search" method="get" action="/" role="search">
+                <input type="search" name="q" value={Page.query "q"} placeholder="Search the threads" aria-label="Search the threads" />
+            </form>
+            <a class="button" href="/new">New thread</a>
+            {match me () with
+             | Some user -> <span class="who"><span class="avatar" title={user.name}>{initials user.name}</span><SignOut /></span>
+             | None -> <a class="small" href="/login">Sign in</a>}
+        </header>
+        <main>{children}</main>
+    </div>

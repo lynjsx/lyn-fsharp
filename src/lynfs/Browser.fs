@@ -204,6 +204,12 @@ let private contexts (f: Facts) =
             | Const((:? string as k), _) :: _ -> $"{s.Name}: {js k}"
             | _ -> no s.Init.Range "context needs its name written out: context \"cart\" ...") |> String.concat ", ") + " }")
 
+/// Whether a function does what only a handler may: change state, use the browser or the event.
+let private writes (e: FSharpExpr) =
+    exists (function Call(None, f, _, _, _) -> (let n = fullName f in n = "Lyn.Functions.op_ColonEquals" || n.StartsWith "Lyn.Browser.")
+                     | Call(Some _, f, _, _, _) -> (fullName f).StartsWith "Lyn.LynEvent." && not (f.LogicalName.StartsWith "get_")
+                     | _ -> false) e
+
 /// The parts that all browser code has.
 [<AbstractClass>]
 type Base(job: Job, script: Script, home: Checked) =
@@ -375,7 +381,7 @@ and Drawn(job: Job, script: Script, m: Member) =
                         script.Named[key] <- n
                         let waits = exists x.Asks value
                         if waits then script.Asyncs.Add(idOf v) |> ignore
-                        let c, f = x.Lambda(value, { env with Handler = facts.Moving.Contains(idOf v) || waits }, waits)
+                        let c, f = x.Lambda(value, { env with Handler = facts.Moving.Contains(idOf v) || waits || writes value }, waits)
                         let c = if c.StartsWith "()" then "(s, p)" + c[2..] else "(s, p, " + c[1..]
                         code.Append($""" const {n} = {(if f.Waits then "async " else "")}{c};""") |> ignore
                         env
@@ -435,9 +441,6 @@ type Island(job: Job, m: Member, plan: Plan) =
             i <- i + 1
             n <- $"{name}{i}"
         n
-
-    let writes (e: FSharpExpr) =
-        exists (function Call(None, f, _, _, _) -> (let n = fullName f in n = "Lyn.Functions.op_ColonEquals" || n.StartsWith "Lyn.Browser.") | _ -> false) e
 
     /// Whether a function asks the server, itself or through another one.
     let rec asks (e: FSharpExpr) (seen: HashSet<string>) =

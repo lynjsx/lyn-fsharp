@@ -1,0 +1,17 @@
+open Threads
+
+let private count (sql: string) = (Db.query<int> $"SELECT COUNT(*) FROM {sql}").Head
+
+[<Admin(Group = "Forum", Type = AdminType.Stats, Title = "In numbers", Order = 1)>]
+[<Permission "posts.moderate">]
+let forumInNumbers () =
+    {| Members = count "users"; Threads = count "threads"; Posts = count "posts"; Hidden = count "posts WHERE hidden = 1" |}
+
+[<Admin(Group = "Forum", Type = AdminType.Table, Title = "Hidden posts", Order = 2)>]
+[<Permission "posts.moderate">]
+let hiddenPosts () =
+    Db.rows "SELECT t.title AS thread, u.name, p.body FROM posts p JOIN threads t ON t.id = p.thread_id JOIN users u ON u.id = p.user_id WHERE p.hidden = 1 ORDER BY p.id DESC"
+
+[<Route "/api/categories">]
+[<Public>]
+let categoriesAsJson () = Map.ofList categories

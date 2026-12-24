@@ -1,0 +1,55 @@
+open People
+open Threads
+
+/// A thread. live: a reply of somebody else is there a moment later.
+let ThreadView (id: int) (name: string) (myself: int) (moderator: bool) =
+    let shown = live $"thread-{id}" (thread id)
+    let draft = state ""
+    let problem = state ""
+    let solver = moderator || shown.author = myself
+
+    let failed (e: exn) = problem <- e.Message
+    let onLike post = try shown <- like post with e -> failed e
+    let onSolve post = try shown <- solve post with e -> failed e
+    let onHide post hidden = try shown <- hide post hidden with e -> failed e
+    let onLock () = try shown <- lock id (not shown.locked) with e -> failed e
+
+    let send () =
+        try
+            shown <- reply id draft
+            draft <- ""
+            problem <- ""
+        with e -> failed e
+
+    <div class="thread">
+        <p class="crumbs"><a href="/">Threads</a> / <a href={$"/?category={shown.category}"}>{name}</a></p>
+        <h1>{shown.title} {if shown.locked then <span class="badge">Closed</span>}</h1>
+        {for i, p in List.indexed shown.posts ->
+            <PostCard
+                key={p.id}
+                post={p}
+                first={i = 0}
+                answer={shown.solution = Some p.id}
+                signedIn={myself <> 0}
+                mine={p.author = myself}
+                solver={solver}
+                moderator={moderator}
+                onLike={fun () -> onLike p.id}
+                onSolve={fun () -> onSolve p.id}
+                onHide={fun () -> onHide p.id (not p.hidden)}
+            />}
+        {if problem <> "" then <p class="alert" role="alert">{problem}</p>}
+        {if myself = 0 then <p class="muted"><a href={$"/login?next=/threads/{id}"}>Sign in</a> to write a reply.</p>
+         elif shown.locked && not moderator then <p class="muted closed">This thread is closed.</p>
+         else
+            <form class="reply" onSubmit={fun _ -> send ()}>
+                <label>Your reply<textarea name="body" rows="4" maxlength="5000" value={draft} onInput={fun e -> draft <- e.value}></textarea></label>
+                <button class="button" disabled={draft.Trim() = ""}>Reply</button> <span class="muted left">{5000 - draft.Length} characters left</span>
+            </form>}
+        <button type="button" class="small lock" permission="posts.moderate" onClick={fun _ -> onLock ()}>{if shown.locked then "Open the thread" else "Close the thread"}</button>
+    </div>
+
+let ThreadPage (id: int) =
+    let found = thread id
+    Page.title $"{found.title} · Commons"
+    <ThreadView id={id} name={category found.category} myself={Auth.id ()} moderator={isAllowed "posts.moderate"} />

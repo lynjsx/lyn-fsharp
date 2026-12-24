@@ -82,7 +82,7 @@ let Case_${name} () =
 const only = process.argv.slice(2);
 const names = Object.keys(CASES).filter(n => !only.length || only.includes(n));
 const s = await serve(app('secrets', {
-  'app/AppSetup.fs': 'module AppSetup\n\nopen Lyn\n\nlet configure (app: LynApp) =\n    Permissions.resolve (fun () -> if Page.query "role" = "admin" then [ "see" ] else [])\n',
+  'app/AppSetup.fs': 'module AppSetup\n\nopen Lyn\n\nlet configure (app: LynApp) =\n    Permissions.resolve (fun _ -> if Page.query "role" = "admin" then [ "see" ] else [])\n',
   'ui/pages/cases.lynfs': `
 type Person = { name: string; note: string }
 let secretFor admin = if admin then Some "hush-joined" else None

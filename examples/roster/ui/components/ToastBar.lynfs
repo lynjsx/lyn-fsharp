@@ -1,0 +1,10 @@
+/// What any part of the page has to say: they set the context "toast".
+let ToastBar () =
+    let toast = context "toast" ""
+
+    if toast = "" then <></>
+    else
+        <div class="toast" role="status">
+            <span>{toast}</span>
+            <button type="button" class="toast-close" aria-label="Close" onClick={fun _ -> toast <- ""}>×</button>
+        </div>

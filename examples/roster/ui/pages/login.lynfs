@@ -1,0 +1,45 @@
+open People
+
+let SignIn (accounts: Person list) (first: string) (word: string) (next: string) =
+    let email = state first
+    let password = state word
+    let problem = state ""
+
+    let enter account =
+        try
+            match account with
+            | Some id -> switchUser id
+            | None -> signInUser email password
+            Browser.visit next
+        with e -> problem <- e.Message
+
+    <>
+        <form class="stack" onSubmit={fun _ -> enter None}>
+            <label class="field"><span>Email</span><input type="email" required value={email} onInput={fun e -> email <- e.value} /></label>
+            <label class="field"><span>Password</span><input type="password" required value={password} onInput={fun e -> password <- e.value} /></label>
+            {if problem <> "" then <div class="alert alert-danger" role="alert">{problem}</div>}
+            <button class="btn btn-primary btn-block">Sign in</button>
+        </form>
+        {if not accounts.IsEmpty then <div class="divider">Or take an account of the demo</div>}
+        <div class="demo-grid">
+            {for p in accounts ->
+                <button type="button" class="demo-btn" onClick={fun _ -> enter (Some p.id)}><strong>{p.name}</strong><span class="small muted">{p.role} · {p.title}</span></button>}
+        </div>
+    </>
+
+[<Page "/login">]
+let Login () =
+    Page.title "Sign in · ShiftGrid"
+
+    <div class="login-card">
+        <div class="brand" style="margin-bottom:18px">
+            <span class="brand-mark">SG</span>
+            <div><div class="brand-name">ShiftGrid</div><div class="brand-sub">Shift planning in Lyn F#</div></div>
+        </div>
+        <SignIn
+            accounts={demoPeople ()}
+            first={if Demo.isOpen then "priya@shiftgrid.io" else ""}
+            word={if Demo.isOpen then Demo.password else ""}
+            next={match Page.query "next" with "" -> "/" | page -> page}
+        />
+    </div>

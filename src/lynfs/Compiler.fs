@@ -382,7 +382,7 @@ type HostCompiler() =
     /// For lynfs build: no name of a folder of this computer in what comes out.
     member val Final = false with get, set
 
-    static member val Flags = [| "--noframework"; "--targetprofile:netcore"; "--target:library"; "--simpleresolution"; "--nowarn:25,64,1182,3370,57,20,26"; "--langversion:latest"; "--define:LYN" |]
+    static member val Flags = [| "--noframework"; "--targetprofile:netcore"; "--target:library"; "--simpleresolution"; "--nowarn:25,64,1182,3370,57,26"; "--warnaserror:20,3221"; "--langversion:latest"; "--define:LYN" |]
 
     /// The app's own assembly, as bytes.
     member x.Build(config: LynConfig, made: Made list) : byte[] =

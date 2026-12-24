@@ -1,0 +1,138 @@
+module Money
+
+open System
+
+type Line = { id: int; day: string; account: string; note: string; amount: int }
+
+/// due: what is still to be paid back. mine: the loan is the visitor's, who can't decide about it.
+type Loan = { id: int; person: string; amount: int; months: int; purpose: string; status: string; due: int; mine: bool }
+
+type Book = { savings: int; due: int; lines: Line list; loans: Loan list }
+
+let private largestLoan = 500_000
+
+/// 123456 cents as $1,234.56
+[<Shared>]
+let money (cents: int) : string =
+    let all = abs cents
+    let rec grouped (digits: string) =
+        if digits.Length <= 3 then digits
+        else grouped (digits.Substring(0, digits.Length - 3)) + "," + digits.Substring(digits.Length - 3)
+    $"""{if cents < 0 then "-$" else "$"}{grouped (string (all / 100))}.%02d{all % 100}"""
+
+/// "1,250.5" as 125050 cents; None when it isn't an amount above zero.
+[<Shared>]
+let cents (text: string) : int option =
+    let digits (part: string) = part <> "" && part |> Seq.forall (fun c -> c >= '0' && c <= '9')
+    let whole, rest =
+        match List.ofArray (text.Trim().Replace(",", "").Split '.') with
+        | [ whole ] -> whole, "0"
+        | [ whole; rest ] -> whole, (if rest = "" then "0" else rest)
+        | _ -> "", ""
+    if not (digits whole && digits rest) || whole.Length > 7 || rest.Length > 2 || int whole > 1_000_000 then
+        None
+    else
+        let all = int whole * 100 + int (rest.PadRight(2, '0'))
+        if all > 0 then Some all else None
+
+/// What is paid each month: rounded up, so that nothing is left at the end.
+[<Shared>]
+let monthly (amount: int) (months: int) : int = if months < 1 then 0 else (amount + months - 1) / months
+
+let private today () = DateTime.Today.ToString "yyyy-MM-dd"
+
+let private balance (person: int) (account: string) : int =
+    (Db.query<int> ("SELECT COALESCE(SUM(amount), 0) FROM entries WHERE member_id = ? AND account = ?", person, account)).Head
+
+let private write (person: int) (account: string) (amount: int) (note: string) : unit =
+    Db.insertRow ("entries", {| member_id = person; account = account; amount = amount; note = note; by_id = Auth.id (); day = today () |}) |> ignore
+
+let private loans (where: string) (value: int) : Loan list =
+    Db.rows ($"SELECT l.*, u.name FROM loans l JOIN users u ON u.id = l.member_id WHERE {where} ORDER BY l.id DESC", value)
+    |> List.map (fun r ->
+        { id = r.int "id"
+          person = r.text "name"
+          amount = r.int "amount"
+          months = r.int "months"
+          purpose = r.text "purpose"
+          status = r.text "status"
+          due = if r.text "status" = "approved" then -(balance (r.int "member_id") "loan") else 0
+          mine = (r.int "member_id" = Auth.id ()) })
+
+/// The visitor's own book. There is no parameter for whose: nobody reads another member's this way.
+[<Rpc>]
+[<Auth>]
+let myBook () : Book =
+    let me = Auth.id ()
+    { savings = balance me "savings"
+      due = -(balance me "loan")
+      lines = Db.query ("SELECT id, day, account, note, amount FROM entries WHERE member_id = ? ORDER BY id DESC LIMIT 50", me)
+      loans = loans "l.member_id = ?" me }
+
+let private amountOf (text: string) : int =
+    match cents text with
+    | Some sum -> sum
+    | None -> fail 422 "Write an amount, such as 1,250.00."
+
+[<Rpc>]
+[<Auth>]
+[<RateLimit(10, 60)>]
+let askForLoan (amount: string) (months: int) (purpose: string) : Book =
+    let sum, purpose = amountOf amount, purpose.Trim()
+    if sum > largestLoan then fail 422 $"A loan is up to {money largestLoan}."
+    if months < 1 || months > 36 then fail 422 "A loan runs for 1 to 36 months."
+    if purpose = "" || purpose.Length > 200 then fail 422 "Say what it is for, in up to 200 characters."
+    Db.transaction (fun () ->
+        let waiting = Db.rows ("SELECT id FROM loans WHERE member_id = ? AND status = 'waiting'", Auth.id ())
+        if not waiting.IsEmpty || balance (Auth.id ()) "loan" < 0 then fail 409 "One loan at a time."
+        Db.insertRow ("loans", {| member_id = Auth.id (); amount = sum; months = months; purpose = purpose; day = today () |}) |> ignore)
+    liveNotify "loans"
+    myBook ()
+
+/// What the desk writes down
+type Kind =
+    | PaidIn
+    | PaidOut
+    | PaidBack
+
+/// The treasurer writes down what was paid at the desk. Not in their own book: somebody else has to do that.
+[<Rpc>]
+[<Permission "money.record">]
+let record (person: int) (kind: Kind) (amount: string) : string =
+    let sum = amountOf amount
+    if person = Auth.id () then fail 403 "Nobody writes in their own book."
+    let name = match Db.first<string> ("SELECT name FROM users WHERE id = ?", person) with Some name -> name | None -> fail 422 "Choose a member."
+    Db.transaction (fun () ->
+        match kind with
+        | PaidIn -> write person "savings" sum "Paid in"
+        | PaidOut ->
+            let savings = balance person "savings"
+            if savings < sum then fail 409 $"{name} has only {money savings}."
+            write person "savings" -sum "Paid out"
+        | PaidBack ->
+            let due = -(balance person "loan")
+            if due < sum then fail 409 $"{name} owes only {money due}."
+            write person "loan" sum "Loan paid back")
+    liveNotify $"book-{person}"
+    $"{money sum} is in the book of {name}."
+
+[<Rpc>]
+[<Permission "loans.decide">]
+let waitingLoans () : Loan list = loans "l.status = 'waiting' AND l.id > ?" 0 |> List.rev
+
+[<Rpc>]
+[<Permission "loans.decide">]
+let decide (id: int) (approve: bool) : Loan list =
+    let person =
+        Db.transaction (fun () ->
+            match Db.first<Row> ("SELECT * FROM loans WHERE id = ? AND status = 'waiting'", id) with
+            | None -> fail 409 "This was decided already."
+            | Some loan ->
+                let person = loan.int "member_id"
+                if person = Auth.id () then fail 403 "Somebody else decides about your own loan."
+                Db.updateRow ("loans", id, {| status = (if approve then "approved" else "refused"); decided_by = Auth.id () |}) |> ignore
+                if approve then write person "loan" (-(loan.int "amount")) $"""Loan for {loan.text "purpose"}"""
+                person)
+    liveNotify "loans"
+    liveNotify $"book-{person}"
+    waitingLoans ()

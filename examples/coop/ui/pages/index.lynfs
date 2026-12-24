@@ -1,0 +1,68 @@
+open Money
+open People
+
+let private accounts = [ "", "All"; "savings", "Savings"; "loan", "Loan" ]
+
+/// What the member has and owes. live: what the desk writes is here a moment later.
+let BookView (me: Person) =
+    let book = live $"book-{me.id}" (myBook ())
+    let account = state ""
+    let amount = state ""
+    let months = state 12
+    let purpose = state ""
+    let problem = state ""
+    let lines = book.lines |> List.filter (fun line -> account = "" || line.account = account)
+
+    let ask () =
+        try
+            book <- askForLoan amount months purpose
+            amount <- ""
+            purpose <- ""
+            problem <- ""
+        with e -> problem <- e.Message
+
+    <div>
+        <h1>Hello, {me.name}</h1>
+        <div class="cards">
+            <div class="card savings">Savings<b>{money book.savings}</b></div>
+            <div class="card due">To pay back<b>{money book.due}</b></div>
+        </div>
+        <section>
+            <h2>What was paid</h2>
+            <div class="tabs">
+                {for key, name in accounts -> <button type="button" class="small" aria-pressed={account = key} onClick={fun _ -> account <- key}>{name}</button>}
+            </div>
+            <div class="scroll"><table class="lines">
+                <thead><tr><th>Day</th><th>What</th><th class="sum">Amount</th></tr></thead>
+                <tbody>{for line in lines -> <tr key={line.id}><td>{line.day}</td><td>{line.note}</td><td class="sum">{money line.amount}</td></tr>}</tbody>
+            </table></div>
+            {if lines.IsEmpty then <p class="muted">Nothing yet.</p> else <p class="muted total">Together {money (lines |> List.sumBy _.amount)}</p>}
+        </section>
+        {if not book.loans.IsEmpty then
+            <section class="loans">
+                <h2>My loans</h2>
+                {for loan in book.loans -> <p key={loan.id}>{money loan.amount} for {loan.purpose}: <span class="badge">{loan.status}</span></p>}
+            </section>}
+        <section>
+            <h2>Ask for a loan</h2>
+            <form onSubmit={fun _ -> ask ()}>
+                <div class="row">
+                    <label>Amount<input name="amount" inputmode="decimal" value={amount} onInput={fun e -> amount <- e.value} /></label>
+                    <label>Months<input name="months" type="number" min="1" max="36" value={months} onInput={fun e -> months <- (match System.Int32.TryParse e.value with | true, n -> n | _ -> 0)} /></label>
+                </div>
+                <label>What is it for?<input name="purpose" maxlength="200" value={purpose} onInput={fun e -> purpose <- e.value} /></label>
+                {match cents amount with
+                 | Some sum when months >= 1 && months <= 36 -> <p class="rate">{months} times {money (monthly sum months)}, without interest</p>
+                 | _ -> <></>}
+                {if problem <> "" then <p class="alert" role="alert">{problem}</p>}
+                <button class="button" disabled={(cents amount).IsNone || purpose.Trim() = ""}>Ask</button>
+            </form>
+        </section>
+    </div>
+
+[<Page "/">]
+[<Auth>]
+let Home () =
+    match me () with
+    | Some person -> <BookView me={person} />
+    | None -> Page.redirect "/login"

@@ -257,6 +257,52 @@ same((await rpc(s, 'save', [{ name: 'Ada' }])).status, 400, 'a record that is no
 same((await rpc(s, 'save', [{ name: 'Ada', amount: 'x', notes: [], gift: false }])).status, 400, 'a number that is none is refused');
 await s.stop();
 
+// ----- a layout with a helper above it, elif without else, events in functions, rows of a list that follows state
+{
+  const s = await serve(app('rows', {
+    'ui/pages/layout.lynfs': `let Hint () =
+    let n = state 0
+    <button id="hint" onClick={fun _ -> n <- n + 1}>{n}</button>
+let Layout (children: LynNode) = <div class="frame"><Hint />{children}</div>`,
+    'ui/pages/index.lynfs': `type Job = { id: int; status: string; who: string }
+[<Rpc>]
+[<Public>]
+let jobs () : Job list = [ { id = 1; status = "waits"; who = "" }; { id = 2; status = "done"; who = "Ada" }; { id = 3; status = "lost"; who = "" } ]
+
+let Row (job: Job) (onOver: string -> unit) =
+    let over (e: LynEvent) place =
+        e.preventDefault ()
+        onOver place
+    <i onDragOver={fun e -> over e $"row {job.id}"}>{job.id}</i>
+
+let List (decides: bool) =
+    let list = live "jobs" (jobs ())
+    let show = state "all"
+    let place = state ""
+    let shown = list |> List.filter (fun j -> show = "all" || j.status = show)
+    let enter (e: LynEvent) name =
+        if decides then
+            e.preventDefault ()
+            place <- name
+    <main onDragOver={fun e -> enter e "main"}>
+        <b id="place">{place}</b>
+        <button id="done" onClick={fun _ -> show <- "done"}>done</button>
+        {for i, j in List.indexed shown ->
+            <p key={j.id}>{i} {if j.status = "waits" && decides then <u>decide</u>
+                               elif j.who <> "" then <em>{j.who}</em>} <Row job={j} onOver={fun name -> place <- name} /></p>}
+    </main>
+[<Page "/">]
+let Home () = <List decides={true} />` }));
+  const p = await open(s, '/');
+  const over = async e => { const event = new p.window.Event('dragover', { bubbles: false, cancelable: true }); e.dispatchEvent(event); await p.idle(20); return event.defaultPrevented; };
+  same([p.all('.frame #hint').length, p.all('p').map(e => e.textContent.trim().replace(/ +/g, ' '))], [1, ['0 decide 1', '1 Ada 2', '2 3']], 'the last component is the layout, and elif needs no else');
+  same([await over(p.find('main')), p.text('#place')], [true, 'main'], 'a function that is given the event');
+  same([await over(p.all('i')[1]), p.text('#place')], [true, 'row 2'], 'also in a component that the browser draws');
+  await p.click('#done'); await p.click('#hint');
+  same([p.all('p').map(e => e.textContent.trim()), p.text('#hint'), p.errors], [['0 Ada 2'], '1', []], 'rows of a list that follows state');
+  p.close(); await s.stop();
+}
+
 // ----- what only a browser can do
 {
   const s = await serve(app('browser', {
@@ -326,6 +372,8 @@ const bad = {
   'an open bracket': ['let P () = <p>{(1 + 2}</p>', '1:22', /\) was expected/],
   'two props of one name': ['let P () = <p class="a" class="b">x</p>', '1:25', /twice/],
   'a component with server code in the browser': ['let load () = 1\nlet Q (n: int) =\n    let x = load ()\n    <b>{x}{n}</b>\n' + P('<div onClick={fun _ -> n <- n + 1}><Q n={n} /></div>'), '7:40', /<Q> here.*line 3.*load/],
+  'a comparison instead of a change': [P('<p onClick={fun _ -> n = 5; n <- 1}>{n}</p>'), '3:26', /implicitly (ignored|discarded).*<-/],
+  'a list that loses a part': ['let f l = [ for x in l -> x\n            if true then 1 ]\nlet P () = <p>{(f []).Length}</p>', '2:26', /implicitly/],
   'an own operator on state': ['type R = { mutable a: int }\nlet r = { a = 1 }\n' + P('<p onClick={fun _ -> r.a <- 2}>{n}</p>'), '5:26', /r|a/],
 };
 const only = process.argv[2];

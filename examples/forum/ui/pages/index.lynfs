@@ -1,0 +1,44 @@
+open System
+open Threads
+
+/// The threads. Category, search and page are in the address, so a link shows the same list.
+[<Page "/">]
+let ThreadList () =
+    let chosen = if category (Page.query "category") = "" then "" else Page.query "category"
+    let words = let q = (Page.query "q").Trim() in q.Substring(0, min 100 q.Length)
+    let page =
+        match Int32.TryParse(Page.query "page") with
+        | true, n -> min 1000 (max 1 n)
+        | _ -> 1
+    let list, count = entries chosen words page
+    let pages = (count + perPage - 1) / perPage
+    let address key number = $"/?category={key}&q={urlEncode words}&page={number}"
+
+    <div>
+        <nav class="tabs" aria-label="Categories">
+            <a href={address "" 1} class={if chosen = "" then "on" else ""}>All</a>
+            {for key, name in categories -> <a href={address key 1} class={if chosen = key then "on" else ""}>{name}</a>}
+        </nav>
+        {if words <> "" then <p class="found">{count} {if count = 1 then "thread" else "threads"} with “{words}”</p>}
+        <ul class="threads">
+            {for t in list ->
+                <li key={t.id}>
+                    <div>
+                        <a class="title" href={$"/threads/{t.id}"}>{t.title}</a>
+                        <div class="muted">{category t.category} · {t.author} · {t.active}</div>
+                    </div>
+                    <div class="marks">
+                        {if t.solved then <span class="badge ok">Answered</span>}
+                        {if t.locked then <span class="badge">Closed</span>}
+                        <span class="count">{t.replies} {if t.replies = 1 then "reply" else "replies"}</span>
+                    </div>
+                </li>}
+        </ul>
+        {if list.IsEmpty then <p class="muted empty">Nothing here.</p>}
+        {if pages > 1 then
+            <nav class="pages" aria-label="Pages">
+                {if page > 1 then <a href={address chosen (page - 1)} rel="prev">Newer</a>}
+                <span>{page} of {pages}</span>
+                {if page < pages then <a href={address chosen (page + 1)} rel="next">Older</a>}
+            </nav>}
+    </div>

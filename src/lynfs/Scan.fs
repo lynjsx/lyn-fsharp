@@ -180,7 +180,7 @@ type Reader(src: Source) =
                 if open'.Count = 0 then
                     // `let x = ...` and then `for` or `if` below it: the last line that begins where the first one did decides
                     if first = "" then (first <- w; margin <- src.Column i)
-                    elif src.Column i = margin && s.Substring(s.LastIndexOf('\n', i) + 1, i - s.LastIndexOf('\n', i) - 1).Trim() = "" then
+                    elif src.Column i = margin && w <> "elif" && w <> "else" && w <> "then" && s.Substring(s.LastIndexOf('\n', i) + 1, i - s.LastIndexOf('\n', i) - 1).Trim() = "" then
                         first <- w
                         ifs <- 0
                         elses <- 0

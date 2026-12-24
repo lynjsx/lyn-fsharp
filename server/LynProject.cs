@@ -786,14 +786,14 @@ public sealed partial class LynProject : IDisposable
 
     private static bool IsNotFound(string stem) => stem.Equals("not_found", StringComparison.OrdinalIgnoreCase) || stem.Equals("NotFound", StringComparison.Ordinal);
 
-    /// <summary>The layout of each folder under ui/pages/: the first component of its layout.lynfs.</summary>
+    /// <summary>The layout of each folder under ui/pages/: the last component of its layout.lynfs, as in F# what a function uses stands above it.</summary>
     private static Dictionary<string, string> LayoutsByDir(IEnumerable<(string Path, Analyzer.Analysis Analysis)> files)
     {
         var layoutsByDir = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (path, analysis) in files)
         {
             if (IsLayout(SourceFile.Name(path)) && analysis.Components.Count > 0)
-                layoutsByDir[Path.GetFullPath(Path.GetDirectoryName(path)!)] = analysis.Components[0].Name;
+                layoutsByDir[Path.GetFullPath(Path.GetDirectoryName(path)!)] = analysis.Components[^1].Name;
         }
         return layoutsByDir;
     }

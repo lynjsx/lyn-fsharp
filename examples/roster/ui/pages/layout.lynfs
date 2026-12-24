@@ -1,0 +1,36 @@
+open People
+open Requests
+
+let private menu = [ "/", "▦", "Week"; "/requests", "⇄", "Swaps & time off"; "/staff", "◎", "Staff" ]
+
+let Layout (children: LynNode) =
+    let here = Page.path ()
+    Page.title "ShiftGrid"
+    Page.head "<link rel=\"stylesheet\" href=\"/style.css\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+
+    match me () with
+    | Some user when here <> "/login" ->
+        let badge = waiting ()
+        <div class="app-shell">
+            <aside class="sidebar">
+                <div class="brand">
+                    <span class="brand-mark">SG</span>
+                    <div>
+                        <div class="brand-name">ShiftGrid</div>
+                        <div class="brand-sub">Shift planning in Lyn F#</div>
+                    </div>
+                </div>
+                <nav class="nav-list">
+                    {for path, icon, title in menu ->
+                        <a href={path} class={if here = path then "nav-item active" else "nav-item"}>
+                            <span class="nav-ic">{icon}</span><span>{title}</span>
+                            {if path = "/requests" && badge > 0 then <span class="nav-badge">{badge}</span>}
+                        </a>}
+                </nav>
+                <div class="sidebar-spacer"></div>
+                <SidebarControls me={user} others={demoPeople ()} />
+            </aside>
+            <main class="main-area">{children}</main>
+            <ToastBar />
+        </div>
+    | _ -> <div class="app-shell auth-shell"><main class="main-area auth-main">{children}</main></div>

@@ -488,7 +488,7 @@ type Part(script: Script) =
                 if kind v.FullType = 'U' then go b (i + 1) env ps front
                 else
                     let p = script.Name(if v.IsCompilerGenerated then "_a" else v.DisplayName)
-                    go b (i + 1) (env.With(v, p, (match x.Declared(v, env) with Some o -> o | None -> if env.Server && not env.Handler then Hazy else Moves))) (ps @ [ p ]) front
+                    go b (i + 1) (env.With(v, p, (match x.Declared(v, env) with Some o -> o | None -> if env.Server && not env.Handler && not (List.contains (v.DeclarationLocation, Moves) env.Declared) then Hazy else Moves))) (ps @ [ p ]) front
             | Let((v, init, _), b) when i < n && i = 0 || (match e with Let(_, (Lambda _ | Let _)) when i < n -> true | _ -> false) ->
                 let w, env' = (match e with Let((v, init, _), _) -> x.Let(v, init, env, true) | _ -> "", env)
                 go b i env' ps (front + w)
@@ -742,6 +742,13 @@ type Part(script: Script) =
             let all = Option.toList o @ args
             // `for x in xs` in a list is one of these
             let env = match m.LogicalName, args with (("collect" | "map"), [ Lambda _; src ]) when entity.EndsWith ".SeqModule" -> x.Looped((match src with Coerce(_, y) -> y | y -> y), env) | _ -> env
+            // What a function gets from a list that follows state, the browser has already
+            let env =
+                let functions, values = args |> List.partition (fun a -> kind a.Type = 'F')
+                if not env.Server || functions.IsEmpty || values.IsEmpty || not (values |> List.forall (fun a -> x.Stateful(a, env) || (match a with Const _ -> true | _ -> false))) then env
+                else
+                    let rec given e = match e with Lambda(v, b) -> (v.DeclarationLocation, Moves) :: given b | _ -> []
+                    { env with Declared = (functions |> List.collect given) @ env.Declared }
             let ex a = x.Ex(a, env)
             match entity, m.LogicalName, all with
             | "Microsoft.FSharp.Core.Operators", ("op_Equality" | "op_Inequality" | "op_LessThan" | "op_GreaterThan" | "op_LessThanOrEqual" | "op_GreaterThanOrEqual"), [ a; b ] ->

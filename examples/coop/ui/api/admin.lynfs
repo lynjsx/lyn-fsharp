@@ -1,0 +1,8 @@
+open Money
+
+let private sum (account: string) = (Db.query<int> ("SELECT COALESCE(SUM(amount), 0) FROM entries WHERE account = ?", account)).Head
+
+[<Admin(Group = "Coop", Type = AdminType.Stats, Title = "Money", Order = 1)>]
+[<Permission "money.record">]
+let moneyInNumbers () =
+    {| Savings = money (sum "savings"); Lent = money (-(sum "loan")); Members = (Db.query<int> "SELECT COUNT(*) FROM users").Head |}

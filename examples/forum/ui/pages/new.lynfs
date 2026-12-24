@@ -1,0 +1,31 @@
+open Threads
+
+let Writer (offered: (string * string) list) =
+    let category = state "help"
+    let title = state ""
+    let body = state ""
+    let problem = state ""
+    let ready = title.Trim().Length >= 5 && body.Trim() <> ""
+
+    let send () =
+        try
+            let id = startThread category title body
+            Browser.navigate $"/threads/{id}"
+        with e -> problem <- e.Message
+
+    <form class="new" onSubmit={fun _ -> send ()}>
+        <h1>New thread</h1>
+        <label>Category
+            <select name="category" value={category} onChange={fun e -> category <- e.value}>{for key, name in offered -> <option value={key}>{name}</option>}</select>
+        </label>
+        <label>Title<input name="title" maxlength="120" value={title} onInput={fun e -> title <- e.value} /></label>
+        <label>What is it about?<textarea name="body" rows="8" maxlength="5000" value={body} onInput={fun e -> body <- e.value}></textarea></label>
+        {if problem <> "" then <p class="alert" role="alert">{problem}</p>}
+        <button class="button" disabled={not ready}>Post it</button>
+    </form>
+
+[<Page "/new">]
+[<Auth>]
+let NewThread () =
+    Page.title "New thread · Commons"
+    <Writer offered={categories |> List.filter (fun (key, _) -> key <> "news" || isAllowed "posts.moderate")} />

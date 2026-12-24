@@ -1,0 +1,27 @@
+open People
+
+let SignOut () =
+    let leave () =
+        signOutUser ()
+        Browser.visit "/login"
+
+    <button type="button" class="small" onClick={fun _ -> leave ()}>Sign out</button>
+
+let Layout (children: LynNode) =
+    Page.title "Harbor Coop"
+    Page.head "<link rel=\"stylesheet\" href=\"/style.css\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+
+    <div class="shell">
+        <header class="top">
+            <a class="brand" href="/">Harbor Coop</a>
+            <nav>
+                <a href="/">My book</a>
+                <a href="/desk" permission="money.record">Desk</a>
+                <a href="/loans" permission="loans.decide">Loans</a>
+            </nav>
+            {match me () with
+             | Some user -> <span class="who">{user.name}, {user.role} <SignOut /></span>
+             | None -> <></>}
+        </header>
+        <main>{children}</main>
+    </div>

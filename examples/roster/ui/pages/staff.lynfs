@@ -1,0 +1,51 @@
+open People
+open Shifts
+
+let StaffList (all: Profile list) (departments: Department list) =
+    let department = state 0
+    let search = state ""
+    let byHours = state false
+    let found =
+        all |> List.filter (fun p -> (department = 0 || p.department = department) && $"{p.name} {p.title}".ToLowerInvariant().Contains(search.Trim().ToLowerInvariant()))
+    let shown = if byHours then found |> List.sortByDescending _.planned else found
+
+    <>
+        <section class="dept-cards">
+            {for d in departments ->
+                <button type="button" class={if department = d.id then "dept-card active" else "dept-card"} onClick={fun _ -> department <- if department = d.id then 0 else d.id}>
+                    <div class="row-between"><strong><span class="dot" style={$"background:{d.color}"}></span> {d.name}</strong><span class="pill pill-subtle">{d.code}</span></div>
+                    <div class="small muted">{d.target} a day · {all |> List.filter (fun p -> p.department = d.id) |> List.length} people</div>
+                </button>}
+        </section>
+        <div class="toolbar">
+            <input type="search" class="search-input" placeholder="Name or title" aria-label="Name or title" value={search} onInput={fun e -> search <- e.value} />
+            <button type="button" class="btn btn-sm btn-ghost sort" onClick={fun _ -> byHours <- not byHours}>{if byHours then "By name" else "By hours"}</button>
+        </div>
+        <div class="staff-grid">
+            {for p in shown ->
+                <article key={p.id} class="staff-card">
+                    <div class="row-gap">
+                        <div class="avatar" style={$"background:{color p.department departments}"}>{initials p.name}</div>
+                        <div><strong>{p.name}</strong><div class="small muted">{p.title}</div></div>
+                    </div>
+                    <div class="staff-stats">
+                        {match p.rate with
+                         | Some rate -> <div class="rate"><span class="muted">Rate</span><strong>{money rate}/h</strong></div>
+                         | None -> <></>}
+                        <div><span class="muted">Limit</span><strong>{p.maxHours} h</strong></div>
+                        <div><span class="muted">Planned</span><strong>{hours p.planned} h</strong></div>
+                    </div>
+                    <div class="progress-track"><div class={if p.planned > p.maxHours * 60 then "progress-fill fill-danger" else "progress-fill"} style={$"width:{min 100 (p.planned * 100 / (p.maxHours * 60))}%%"}></div></div>
+                </article>}
+        </div>
+    </>
+
+[<Page "/staff">]
+[<Auth>]
+let Staff () =
+    Page.title "Staff · ShiftGrid"
+
+    <div class="page">
+        <header class="page-head"><div><h1>Staff</h1><p class="muted">Hours are those of this week</p></div></header>
+        <StaffList all={profiles ()} departments={departments ()} />
+    </div>

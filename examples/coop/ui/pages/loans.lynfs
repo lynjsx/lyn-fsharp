@@ -1,0 +1,32 @@
+open Money
+
+let LoanList () =
+    let list = live "loans" (waitingLoans ())
+    let problem = state ""
+
+    let answer (loan: Loan) approve =
+        try
+            list <- decide loan.id approve
+            problem <- ""
+        with e -> problem <- e.Message
+
+    <div>
+        <h1>Loans that wait</h1>
+        {if list.IsEmpty then <p class="muted none">Nothing waits.</p>}
+        {if problem <> "" then <p class="alert" role="alert">{problem}</p>}
+        {for loan in list ->
+            <section key={loan.id} class="loan">
+                <h2>{loan.person}: {money loan.amount}</h2>
+                <p>{loan.purpose}. {loan.months} times {money (monthly loan.amount loan.months)}.</p>
+                {if loan.mine then
+                    <p class="muted">This one is yours: somebody else decides.</p>
+                 else
+                    <p><button type="button" class="button yes" onClick={fun _ -> answer loan true}>Approve</button> <button type="button" class="small no" onClick={fun _ -> answer loan false}>Refuse</button></p>}
+            </section>}
+    </div>
+
+[<Page "/loans">]
+[<Permission "loans.decide">]
+let Loans () =
+    Page.title "Loans · Harbor Coop"
+    <LoanList />

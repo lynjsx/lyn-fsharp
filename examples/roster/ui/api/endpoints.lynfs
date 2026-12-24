@@ -1,0 +1,17 @@
+open Requests
+open Shifts
+
+[<Route "/api/roster">]
+[<Auth>]
+let rosterAsJson () = weekRoster (Page.query "week")
+
+[<Admin(Group = "Roster", Type = AdminType.Stats, Title = "This week", Order = 1)>]
+[<Permission "shifts.manage">]
+let weekInNumbers () =
+    let roster = weekRoster ""
+    let given, opened = roster.shifts |> List.partition (fun s -> s.employee.IsSome)
+    {| Shifts = roster.shifts.Length; Open = opened.Length; Hours = hours (worked given); Requests = waiting () |}
+
+[<Admin(Group = "Roster", Type = AdminType.Table, Title = "Requests", Order = 2, Columns = [| "who"; "what"; "reason"; "status" |])>]
+[<Permission "requests.review">]
+let requestTable (status: string option) = requests () |> List.filter (fun r -> status.IsNone || Some r.status = status)

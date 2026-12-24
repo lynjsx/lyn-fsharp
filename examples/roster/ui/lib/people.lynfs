@@ -1,0 +1,56 @@
+module People
+
+open Shifts
+
+type Person = { id: int; name: string; role: string; title: string }
+
+/// rate: cents an hour; None for those who may not see pay.
+type Profile = { id: int; name: string; title: string; department: int; maxHours: int; rate: int option; planned: int }
+
+/// PN for Priya Nair
+[<Shared>]
+let initials (name: string) : string =
+    name.Split ' ' |> Array.filter (fun word -> word <> "") |> Array.truncate 2 |> Array.map (fun word -> word.Substring(0, 1).ToUpperInvariant()) |> String.concat ""
+
+/// 1234 cents as $12.34
+[<Shared>]
+let money (cents: int) : string = $"${cents / 100}.%02d{cents % 100}"
+
+let me () : Person option = Auth.user () |> Option.map (fun u -> u.read ())
+
+/// The accounts that the sign-in page and the sidebar offer. In production nobody sees them, unless it is a public demo.
+let demoPeople () : Person list = if Demo.isOpen then Db.query "SELECT id, name, role, title FROM users ORDER BY id" else []
+
+let profiles () : Profile list =
+    let shifts = (weekRoster "").shifts
+    let pay = isAllowed "pay.view"
+    [ for u in Db.rows "SELECT * FROM users ORDER BY name" ->
+          { id = u.int "id"
+            name = u.text "name"
+            title = u.text "title"
+            department = u.int "department_id"
+            maxHours = u.int "max_hours"
+            rate = if pay then Some(u.int "rate_cents") else None
+            planned = worked (shifts |> List.filter (fun s -> s.employee = Some(u.int "id"))) } ]
+
+[<Rpc>]
+[<Public>]
+[<RateLimit(10, 60)>]
+let signInUser (email: string) (password: string) : unit =
+    match Auth.attempt (email.Trim().ToLowerInvariant()) password with
+    | Some user -> Auth.signIn user
+    | None -> fail 401 "Invalid email or password."
+
+/// Takes an account of the demo without a password.
+[<Rpc>]
+[<Public>]
+[<RateLimit(30, 60)>]
+let switchUser (id: int) : unit =
+    if not Demo.isOpen then fail 403 "Sign in with your email and password."
+    match Db.first<Row> ("SELECT * FROM users WHERE id = ?", id) with
+    | Some user -> Auth.signIn user
+    | None -> fail 404 "There is no such account."
+
+[<Rpc>]
+[<Public>]
+let signOutUser () : unit = Auth.signOut ()

@@ -1,0 +1,102 @@
+module Requests
+
+open System
+open Shifts
+
+/// kind: swap or off. mine: it is from the visitor, who can't decide about it.
+type Request =
+    { key: string
+      kind: string
+      id: int
+      who: string
+      what: string
+      reason: string
+      status: string
+      reviewer: string
+      mine: bool }
+
+/// Those who decide see all requests, everybody else their own and swaps that they are asked for.
+[<Rpc>]
+[<Auth>]
+let requests () : Request list =
+    let me, all = Auth.id (), isAllowed "requests.review"
+    let request kind owner what (r: Row) =
+        { key = $"""{kind}-{r.int "id"}"""
+          kind = kind
+          id = r.int "id"
+          who = r.text "name"
+          what = what
+          reason = r.text "reason"
+          status = r.text "status"
+          reviewer = r.text "reviewer"
+          mine = (r.int owner = me) }
+    let swaps =
+        Db.rows """SELECT w.*, a.name, b.name AS taker, s.day, s.start, s.finish FROM swaps w JOIN users a ON a.id = w.from_id JOIN users b ON b.id = w.to_id
+            JOIN shifts s ON s.id = w.shift_id ORDER BY w.id DESC"""
+        |> List.filter (fun r -> all || r.int "from_id" = me || r.int "to_id" = me)
+        |> List.map (fun r -> request "swap" "from_id" $"""gives {r.text "day"}, {r.text "start"}-{r.text "finish"} to {r.text "taker"}""" r)
+    let off =
+        Db.rows "SELECT t.*, u.name FROM time_off t JOIN users u ON u.id = t.user_id ORDER BY t.id DESC"
+        |> List.filter (fun r -> all || r.int "user_id" = me)
+        |> List.map (fun r -> request "off" "user_id" $"""{r.text "first"} to {r.text "last"}""" r)
+    swaps @ off
+
+let waiting () : int = if isAllowed "requests.review" then requests () |> List.filter (fun r -> r.status = "pending") |> List.length else 0
+
+let myShifts () : Shift list =
+    let today = written DateTime.Today
+    (weekRoster today).shifts |> List.filter (fun s -> s.employee = Some(Auth.id ()) && s.day >= today)
+
+let private reasonOf (text: string) : string =
+    let reason = text.Trim()
+    if reason = "" || reason.Length > 300 then fail 422 "Say why, in up to 300 characters."
+    reason
+
+[<Rpc>]
+[<Permission "requests.send">]
+let askForSwap (shift: int) (taker: int) (reason: string) : unit =
+    let me, reason = Auth.id (), reasonOf reason
+    let exists (sql: string) (value: int) = not (Db.rows (sql, value)).IsEmpty
+    if (Db.rows ("SELECT id FROM shifts WHERE id = ? AND employee_id = ?", shift, me)).IsEmpty then fail 403 "This isn't your shift."
+    if taker = me || not (exists "SELECT id FROM users WHERE id = ?" taker) then fail 422 "Choose a colleague."
+    if exists "SELECT id FROM swaps WHERE shift_id = ? AND status = 'pending'" shift then fail 409 "There is a request for this shift already."
+    Db.insertRow ("swaps", {| shift_id = shift; from_id = me; to_id = taker; reason = reason |}) |> ignore
+    liveNotify "requests"
+
+[<Rpc>]
+[<Permission "requests.send">]
+let askForTimeOff (first: string) (last: string) (reason: string) : unit =
+    let reason = reasonOf reason
+    match readDay first, readDay last with
+    | Some a, Some b ->
+        if b < a then fail 422 "The last day is before the first."
+        if a < DateTime.Today || b > a.AddDays 60.0 then fail 422 "Time off begins today or later, and is up to 60 days."
+        Db.insertRow ("time_off", {| user_id = Auth.id (); first = first; last = last; reason = reason |}) |> ignore
+    | _ -> fail 422 "Choose the first and the last day."
+    liveNotify "requests"
+
+let private swap (request: Row) : unit =
+    let shift, taker = findShift (request.int "shift_id"), request.int "to_id"
+    if shift.employee <> Some(request.int "from_id") then fail 409 "The shift isn't theirs any more."
+    let found = check { shift with employee = Some taker }
+    if not found.blocked.IsEmpty then fail 409 (String.concat " " found.blocked)
+    Db.updateRow ("shifts", shift.id, {| employee_id = taker |}) |> ignore
+
+[<Rpc>]
+[<Permission "requests.review">]
+let decide (kind: string) (id: int) (approve: bool) : Request list =
+    let table, owner =
+        match kind with
+        | "swap" -> "swaps", "from_id"
+        | "off" -> "time_off", "user_id"
+        | _ -> fail 422 "There is no such request."
+    Db.transaction (fun () ->
+        match Db.first<Row> ($"SELECT * FROM {table} WHERE id = ? AND status = 'pending'", id), Auth.user () with
+        | Some request, Some me ->
+            if request.int owner = me.int "id" then fail 403 "Somebody else decides about your own request."
+            if kind = "swap" && approve then swap request
+            Db.updateRow (table, id, {| status = (if approve then "approved" else "rejected"); reviewer = me.text "name" |}) |> ignore
+        | _ -> fail 409 "This was decided already.")
+    liveNotify "requests"
+    liveNotify "roster"
+    requests ()

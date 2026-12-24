@@ -1,0 +1,58 @@
+open Money
+open People
+
+type Choice = { id: int; name: string }
+
+let Counter (members: Choice list) =
+    let person = state 0
+    let kind = state PaidIn
+    let amount = state ""
+    let said = state ""
+    let problem = state ""
+    let sum = cents amount
+
+    let save () =
+        try
+            said <- record person kind amount
+            problem <- ""
+            amount <- ""
+        with e ->
+            said <- ""
+            problem <- e.Message
+
+    let choose (word: string) =
+        kind <-
+            match word with
+            | "out" -> PaidOut
+            | "back" -> PaidBack
+            | _ -> PaidIn
+
+    <section>
+        <h1>Desk</h1>
+        <form onSubmit={fun _ -> save ()}>
+            <div class="row">
+                <label>Member
+                    <select name="member" value={person} onChange={fun e -> person <- int e.value}>
+                        <option value="0">Choose one</option>
+                        {for m in members -> <option value={m.id}>{m.name}</option>}
+                    </select>
+                </label>
+                <label>What
+                    <select name="kind" value={match kind with PaidIn -> "in" | PaidOut -> "out" | PaidBack -> "back"} onChange={fun e -> choose e.value}>
+                        <option value="in">Pays in</option><option value="out">Takes out</option><option value="back">Pays a loan back</option>
+                    </select>
+                </label>
+                <label>Amount<input name="amount" inputmode="decimal" value={amount} onInput={fun e -> amount <- e.value} /></label>
+                <button class="button" disabled={person = 0 || sum.IsNone}>{match sum with Some cents -> $"Write down {money cents}" | None -> "Write it down"}</button>
+            </div>
+        </form>
+        {if problem <> "" then <p class="alert" role="alert">{problem}</p>}
+        {if said <> "" then <p class="said" role="status">{said}</p>}
+    </section>
+
+/// Where the treasurer writes down what is paid.
+[<Page "/desk">]
+[<Permission "money.record">]
+let Desk () =
+    Page.title "Desk · Harbor Coop"
+    <Counter members={Db.query ("SELECT id, name FROM users WHERE id <> ? ORDER BY name", Auth.id ())} />

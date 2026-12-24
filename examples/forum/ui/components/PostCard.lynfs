@@ -1,0 +1,31 @@
+open People
+open Threads
+
+/// One post. What may be done with it depends on who looks, and the server checks it again.
+let PostCard
+    (post: Post)
+    (first: bool)
+    (answer: bool)
+    (signedIn: bool)
+    (mine: bool)
+    (solver: bool)
+    (moderator: bool)
+    (onLike: unit -> unit)
+    (onSolve: unit -> unit)
+    (onHide: unit -> unit)
+    =
+    <article class={if answer then "post answer" else "post"} id={$"post-{post.id}"}>
+        <div class="avatar" aria-hidden="true">{initials post.name}</div>
+        <div class="post-main">
+            <header><strong>{post.name}</strong> <time>{post.created}</time> {if answer then <span class="badge ok">Answer</span>}</header>
+            {if post.hidden then <p class="muted gone">A moderator took this post away.</p>}
+            {for part in post.body.Split "\n\n" do
+                if part <> "" then <p class="text">{part}</p>}
+            <footer>
+                <button type="button" class={if post.liked then "small like on" else "small like"} disabled={not signedIn || mine || post.hidden} onClick={fun _ -> onLike ()}>♥ {post.likes}</button>
+                {if solver && not first && not post.hidden then
+                    <button type="button" class="small solve" onClick={fun _ -> onSolve ()}>{if answer then "Not the answer" else "This is the answer"}</button>}
+                {if moderator then <button type="button" class="small hide" onClick={fun _ -> onHide ()}>{if post.hidden then "Show again" else "Hide"}</button>}
+            </footer>
+        </div>
+    </article>

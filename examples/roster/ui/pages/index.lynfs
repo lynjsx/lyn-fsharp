@@ -1,0 +1,247 @@
+open Shifts
+open People
+
+let ShiftCard (s: Shift) (roster: Roster) (plans: bool) (onDrag: int -> unit) (onEdit: Shift -> unit) =
+    <button type="button" class={if s.status = "draft" then "shift-pill shift-draft" else "shift-pill"} draggable={plans} disabled={not plans}
+        style={$"border-left-color:{color s.department roster.departments}"} onDragStart={fun _ -> onDrag s.id} onClick={fun _ -> onEdit s}>
+        <div class="shift-top"><span class="shift-time">{s.start}-{s.finish}</span>{if s.status = "draft" then <span class="shift-dept">DRAFT</span>}</div>
+        <div class="shift-meta">{hours (paid s)} h{if s.notes <> "" then $" · {s.notes}" else ""}</div>
+    </button>
+
+let PersonRow
+    (person: Employee)
+    (roster: Roster)
+    (shifts: Shift list)
+    (plans: bool)
+    (over: string)
+    (onDrag: int -> unit)
+    (onOver: string -> unit)
+    (onPut: string -> unit)
+    (onEdit: Shift -> unit)
+    (onAdd: string -> unit)
+    =
+    let sum = worked shifts
+    let limit = person.maxHours * 60
+
+    let drag (e: LynEvent) place =
+        if plans then
+            e.preventDefault ()
+            onOver place
+
+    let put (e: LynEvent) day =
+        e.preventDefault ()
+        onPut day
+
+    <tr>
+        <td class="emp-cell">
+            <div class="emp-top">
+                <span class="dot" style={$"background:{color person.department roster.departments}"}></span> <strong>{person.name}</strong>
+                {if sum > limit then <span class="pill pill-danger">+{hours (sum - limit)} h</span>}
+            </div>
+            <div class="muted small">{person.title}</div>
+            <div class="util-row">
+                <div class="util-bar"><div class={if sum > limit then "util-fill over" else "util-fill"} style={$"width:{min 100 (sum * 100 / limit)}%%"}></div></div>
+                <span class="small muted">{hours sum}/{person.maxHours} h</span>
+            </div>
+        </td>
+        {for d in roster.days ->
+            let place = $"{person.id} {d.date}"
+            let off = person.off |> List.contains d.date
+            <td key={d.date} class={"shift-cell" + (if d.weekend then " weekend" else "") + (if over = place then " today" else "")} onDragOver={fun e -> drag e place} onDrop={fun e -> put e d.date}>
+                {if off then <div class="off-pill">Day off</div>}
+                {for s in shifts |> List.filter (fun s -> s.day = d.date) -> <ShiftCard key={s.id} s={s} roster={roster} plans={plans} onDrag={onDrag} onEdit={onEdit} />}
+                {if plans && not off then <button type="button" class="cell-add" aria-label={$"Add a shift for {person.name} on {d.name}"} onClick={fun _ -> onAdd d.date}>+</button>}
+            </td>}
+    </tr>
+
+let WeekView (week: string) (plans: bool) =
+    let roster = live "roster" (weekRoster week)
+    let toast = context "toast" ""
+    let department = state 0
+    let search = state ""
+    let view = state "grid"
+    let dragged = state 0
+    let over = state ""
+    let editing: Shift option = state None
+
+    let people = roster.employees |> List.filter (fun p -> (department = 0 || p.department = department) && p.name.ToLowerInvariant().Contains(search.Trim().ToLowerInvariant()))
+    let shown = roster.shifts |> List.filter (fun s -> department = 0 || s.department = department)
+    let given, opened = shown |> List.partition (fun s -> s.employee.IsSome)
+    let drafts = shown |> List.filter (fun s -> s.status = "draft") |> List.length
+
+    let said (verb: string) (found: Check) = if found.warnings.IsEmpty then $"{verb}." else $"""{verb}, but: {String.concat " " found.warnings}"""
+
+    let drop employee day =
+        let id = dragged
+        dragged <- 0
+        over <- ""
+        if id <> 0 then
+            try
+                let found = moveShift id employee day
+                toast <- said "Moved" found
+            with e -> toast <- e.Message
+
+    let drag (e: LynEvent) place =
+        if plans then
+            e.preventDefault ()
+            over <- place
+
+    let put (e: LynEvent) day =
+        e.preventDefault ()
+        drop None day
+
+    let claim id =
+        try
+            claimShift id
+            toast <- "The shift is yours."
+        with e -> toast <- e.Message
+
+    let publish () =
+        try
+            let sent = publishWeek roster.week
+            toast <- $"{sent} shifts are out."
+        with e -> toast <- e.Message
+
+    let fill () =
+        try
+            startFilling roster.week |> ignore
+            toast <- "Looking for people. The week shows them when it is done."
+        with e -> toast <- e.Message
+
+    let start (employee: Employee option) (day: string) =
+        editing <-
+            Some
+                { id = 0
+                  employee = employee |> Option.map _.id
+                  department = (match employee with Some p -> p.department | None -> roster.departments.Head.id)
+                  day = day
+                  start = "08:00"
+                  finish = "16:30"
+                  pause = 30
+                  status = "draft"
+                  notes = "" }
+
+    let close (text: string) =
+        editing <- None
+        if text <> "" then toast <- text
+
+    <div class="page">
+        <header class="page-head">
+            <div>
+                <div class="week-nav">
+                    <a href={$"/?week={roster.before}"} class="btn btn-sm btn-ghost">← Before</a>
+                    <h1 class="week-title">{roster.label}</h1>
+                    <a href={$"/?week={roster.after}"} class="btn btn-sm btn-ghost">After →</a>
+                    <a href="/" class="btn btn-sm btn-ghost">This week</a>
+                </div>
+                <p class="muted">{if plans then "Drag a shift to another day or person, or press a cell to add one" else "Take an open shift, or ask for a swap"}</p>
+            </div>
+            <div class="head-actions">
+                {if plans then
+                    <div class="head-actions">
+                        <button type="button" class="btn btn-ghost fill" disabled={opened.IsEmpty} onClick={fun _ -> fill ()}>⚡ Fill open shifts</button>
+                        <button type="button" class="btn btn-ghost publish" disabled={drafts = 0} onClick={fun _ -> publish ()}>✓ Publish {drafts} drafts</button>
+                        <button type="button" class="btn btn-primary new" onClick={fun _ -> start None roster.days.Head.date}>+ New shift</button>
+                    </div>}
+            </div>
+        </header>
+
+        <section class="kpi-strip">
+            <div class="kpi-card"><div class="kpi-label">Shifts with somebody</div><div class="kpi-val">{given.Length}</div><div class="kpi-sub">{drafts} of them drafts</div></div>
+            <div class="kpi-card"><div class="kpi-label">Open shifts</div><div class={if opened.IsEmpty then "kpi-val" else "kpi-val text-warn"}>{opened.Length}</div><div class="kpi-sub">Anybody may take them</div></div>
+            <div class="kpi-card"><div class="kpi-label">Hours</div><div class="kpi-val">{hours (worked given)}</div><div class="kpi-sub">paid, without breaks</div></div>
+            {match roster.cost with
+             | Some cost -> <div class="kpi-card pay"><div class="kpi-label">Cost of the week</div><div class="kpi-val">{money cost}</div><div class="kpi-sub">all departments</div></div>
+             | None -> <></>}
+        </section>
+
+        <section class="toolbar">
+            <div class="dept-pills">
+                <button type="button" class={if department = 0 then "chip active" else "chip"} onClick={fun _ -> department <- 0}>All</button>
+                {for d in roster.departments ->
+                    <button key={d.id} type="button" class={if department = d.id then "chip active" else "chip"} onClick={fun _ -> department <- d.id}>
+                        <span class="dot" style={$"background:{d.color}"}></span>{d.code}
+                    </button>}
+            </div>
+            <div class="toolbar-right">
+                <input type="search" class="search-input" placeholder="Find somebody" aria-label="Find somebody" value={search} onInput={fun e -> search <- e.value} />
+                <div class="seg">
+                    <button type="button" class={if view = "grid" then "seg-btn active" else "seg-btn"} onClick={fun _ -> view <- "grid"}>Grid</button>
+                    <button type="button" class={if view = "cover" then "seg-btn active" else "seg-btn"} onClick={fun _ -> view <- "cover"}>Coverage</button>
+                </div>
+            </div>
+        </section>
+
+        {if view = "grid" then
+            <div class="roster-wrap">
+                <table class="roster-table">
+                    <thead>
+                        <tr>
+                            <th class="col-emp">{people.Length} people</th>
+                            {for d in roster.days ->
+                                <th key={d.date} class={"col-day" + (if d.today then " today" else "") + (if d.weekend then " weekend" else "")}>
+                                    <div class="day-head"><span class="day-dow">{d.name}</span><span class="day-num">{d.label}</span></div>
+                                </th>}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="open-row">
+                            <td class="emp-cell"><div class="emp-title"><span class="open-badge">OPEN</span> <strong>Nobody yet</strong></div></td>
+                            {for d in roster.days ->
+                                let place = $"0 {d.date}"
+                                <td key={d.date} class={if over = place then "shift-cell today" else "shift-cell"} onDragOver={fun e -> drag e place} onDrop={fun e -> put e d.date}>
+                                    {for s in opened |> List.filter (fun s -> s.day = d.date) ->
+                                        <div key={s.id} class="shift-pill shift-open" draggable={plans} style={$"border-left-color:{color s.department roster.departments}"} onDragStart={fun _ -> dragged <- s.id}>
+                                            <div class="shift-top"><span class="shift-time">{s.start}-{s.finish}</span></div>
+                                            <div class="shift-meta">{s.notes}</div>
+                                            <div class="shift-actions">
+                                                <button type="button" class="mini-btn mini-claim" onClick={fun _ -> claim s.id}>Take it</button>
+                                                {if plans then <button type="button" class="mini-btn" onClick={fun _ -> editing <- Some s}>Edit</button>}
+                                            </div>
+                                        </div>}
+                                </td>}
+                        </tr>
+                        {for p in people ->
+                            <PersonRow
+                                key={p.id}
+                                person={p}
+                                roster={roster}
+                                shifts={shown |> List.filter (fun s -> s.employee = Some p.id)}
+                                plans={plans}
+                                over={over}
+                                onDrag={fun id -> dragged <- id}
+                                onOver={fun place -> over <- place}
+                                onPut={fun day -> drop (Some p.id) day}
+                                onEdit={fun shift -> editing <- Some shift}
+                                onAdd={fun day -> start (Some p) day}
+                            />}
+                    </tbody>
+                </table>
+            </div>
+         else
+            <section class="panel">
+                <h2>Who is there, day by day</h2>
+                <div class="cov-grid">
+                    {for d in roster.days ->
+                        let there = given |> List.filter (fun s -> s.day = d.date) |> List.length
+                        let wanted = roster.departments |> List.filter (fun x -> department = 0 || x.id = department) |> List.sumBy _.target
+                        <div key={d.date} class="cov-card">
+                            <div class="cov-date">{d.name}, {d.label}</div>
+                            <div class="cov-num">{there} <span>/ {wanted} wanted</span></div>
+                            <div class="progress-track"><div class={if there < wanted then "progress-fill fill-warn" else "progress-fill"} style={$"width:{min 100 (there * 100 / wanted)}%%"}></div></div>
+                            <div class="small muted">{if there < wanted then $"{wanted - there} missing" else "Enough people"}</div>
+                        </div>}
+                </div>
+            </section>}
+        {match editing with
+         | Some shift -> <ShiftEditor key={shift.id} shift={shift} roster={roster} onClose={fun text -> close text} />
+         | None -> <></>}
+    </div>
+
+[<Page "/">]
+[<Auth>]
+let Week () =
+    let week = Page.query "week"
+    let first = monday week
+    Page.title $"Roster · {written first}"
+    <WeekView week={week} plans={isAllowed "shifts.manage"} />

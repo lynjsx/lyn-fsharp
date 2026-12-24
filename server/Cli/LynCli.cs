@@ -115,7 +115,7 @@ public static class LynCli
         bool forceProd = false;
         bool serviceOnly = false;
         bool enableAdmin = false;
-        bool worker = false;
+        bool? worker = null;
         string? splitSpec = null;
         int replicas = 1;
         int? splitPort = null;
@@ -133,6 +133,7 @@ public static class LynCli
             else if (a == "--admin") enableAdmin = true;
             else if (a == "--service") serviceOnly = true;
             else if (a == "--worker") worker = true;
+            else if (a == "--no-worker") worker = false;
             else if (a == "--split") splitSpec = i + 1 < args.Length && !args[i + 1].StartsWith('-') && LooksLikeSplitSpec(args[i + 1]) ? args[++i] : "*";
             else if (a.StartsWith("--split=", StringComparison.Ordinal)) splitSpec = a[8..];
             else if (a.StartsWith("--replicas=", StringComparison.Ordinal)) replicas = Math.Clamp(int.Parse(a[11..], CultureInfo.InvariantCulture), 1, 8);
@@ -216,10 +217,11 @@ public static class LynCli
         stdout.WriteLine($"  Health:        {server.BaseUrl}/_lyn/health");
         if (startupRan) stdout.WriteLine("  Startup:       configure ran");
 
-        // --worker: this process works the queue too (one job at a time), and runs scheduled tasks each minute
+        // This process works the queue too (one job at a time), and runs scheduled tasks each minute: always while
+        // developing (--no-worker leaves it), with --worker in production
         using var stopWorker = new CancellationTokenSource();
         Thread? workerThread = null;
-        if (worker)
+        if (worker ?? (!forceProd && !cfg.ServiceOnly && !LynConfig.IsProductionEnv()))
         {
             workerThread = new Thread(() =>
             {
@@ -233,11 +235,11 @@ public static class LynCli
                         if (minute != last) { last = minute; LynSchedule.RunDue(); }
                     }
                     catch (Exception ex) { Console.Error.WriteLine("[lyn] worker: " + LynResponse.LogBlock(ex.Message)); }
-                    stopWorker.Token.WaitHandle.WaitOne(1000);
+                    stopWorker.Token.WaitHandle.WaitOne(500);
                 }
             }) { IsBackground = true, Name = "lyn-worker" };
             workerThread.Start();
-            stdout.WriteLine("  Worker:        queue and schedule run in this process");
+            if (worker == true) stdout.WriteLine("  Worker:        queue and schedule run in this process");
         }
 
         using var quit = new ManualResetEventSlim(false);
@@ -982,7 +984,7 @@ Usage: lynfs <command> [options]
 Commands:
   new <dir> [--minimal|--api|--saas] [--ext=lynfs|lfs]   A new app
   dev|serve [dir] [--port=8080] [--prod] Start the app, with Studio and Admin while developing
-              [--service] [--worker]
+              [--service] [--worker | --no-worker]   Work the queue and the schedule: on while developing
               [--split | --split=billing,reports | --split=billing=http://host:port] [--replicas=N]
   check [dir] [--format text|json|github] Check every .lynfs, .lfs and .fs file of the app
   list [dir] [--json]                   List discovered pages, [<Route>] endpoints, and RPCs

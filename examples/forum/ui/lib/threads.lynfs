@@ -1,0 +1,131 @@
+module Threads
+
+open System
+
+[<Shared>]
+let categories = [ "news", "News"; "help", "Help"; "show", "Show and tell" ]
+
+let category (key: string) : string = categories |> List.tryFind (fun (k, _) -> k = key) |> Option.map snd |> Option.defaultValue ""
+
+type Entry = { id: int; category: string; title: string; author: string; active: string; replies: int; locked: bool; solved: bool }
+
+/// hidden: a moderator took it away. Its text is there for moderators only.
+type Post = { id: int; author: int; name: string; body: string; created: string; hidden: bool; likes: int; liked: bool }
+
+type Thread = { id: int; category: string; title: string; author: int; locked: bool; solution: int option; posts: Post list }
+
+let private now () = DateTime.Now.ToString "yyyy-MM-dd HH:mm"
+
+let private text (body: string) : string =
+    let body = body.Trim()
+    if body = "" || body.Length > 5000 then fail 422 "Write something, up to 5000 characters."
+    body
+
+type private Found = { id: int; user_id: int; category: string; title: string; locked: bool; solution_id: int option }
+type private FoundPost = { id: int; thread_id: int; user_id: int; hidden: bool }
+
+let private find (thread: int) : Found =
+    match Db.first<Found> ("SELECT id, user_id, category, title, locked, solution_id FROM threads WHERE id = ?", thread) with
+    | Some found -> found
+    | None -> fail 404 "This thread is gone."
+
+let private findPost (post: int) : FoundPost =
+    match Db.first<FoundPost> ("SELECT id, thread_id, user_id, hidden FROM posts WHERE id = ?", post) with
+    | Some found -> found
+    | None -> fail 404 "This post is gone."
+
+let private visiblePost (post: int) : FoundPost =
+    let found = findPost post
+    if found.hidden then fail 404 "This post is gone."
+    found
+
+let perPage = 10
+
+/// One page of the list, and how many threads there are.
+let entries (category: string) (words: string) (page: int) : Entry list * int =
+    let like = "%" + words.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%"
+    let where = """(? = '' OR t.category = ?) AND (? = '' OR t.title LIKE ? ESCAPE '\'
+        OR EXISTS (SELECT 1 FROM posts p WHERE p.thread_id = t.id AND p.hidden = 0 AND p.body LIKE ? ESCAPE '\'))"""
+    let list =
+        Db.query<Entry> ($"""SELECT t.id, t.category, t.title, u.name AS author, t.active, t.locked, t.solution_id IS NOT NULL AS solved,
+            (SELECT COUNT(*) - 1 FROM posts p WHERE p.thread_id = t.id) AS replies FROM threads t JOIN users u ON u.id = t.user_id
+            WHERE {where} ORDER BY t.active DESC, t.id DESC LIMIT ? OFFSET ?""", category, category, words, like, like, perPage, (page - 1) * perPage)
+    list, (Db.query<int> ($"SELECT COUNT(*) FROM threads t WHERE {where}", category, category, words, like, like)).Head
+
+[<Rpc>]
+[<Public>]
+let thread (id: int) : Thread =
+    let found = find id
+    let posts =
+        Db.query<Post> ("""SELECT p.id, p.user_id AS author, u.name, p.body, p.created, p.hidden, (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id) AS likes,
+            EXISTS (SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = ?) AS liked
+            FROM posts p JOIN users u ON u.id = p.user_id WHERE p.thread_id = ? ORDER BY p.id""", Auth.id (), id)
+    let moderator = isAllowed "posts.moderate"
+    { id = id
+      category = found.category
+      title = found.title
+      author = found.user_id
+      locked = found.locked
+      solution = found.solution_id
+      posts = posts |> List.map (fun p -> if p.hidden && not moderator then { p with body = "" } else p) }
+
+let private changed (id: int) : Thread =
+    liveNotify $"thread-{id}"
+    thread id
+
+[<Rpc>]
+[<Auth>]
+[<RateLimit(10, 60)>]
+let startThread (category: string) (title: string) (body: string) : int =
+    let title, first = title.Trim(), text body
+    if not (categories |> List.exists (fun (key, _) -> key = category)) then fail 422 "Choose a category."
+    if category = "news" && not (isAllowed "posts.moderate") then fail 403 "News comes from the moderators."
+    if title.Length < 5 || title.Length > 120 then fail 422 "The title needs 5 to 120 characters."
+    Db.transaction (fun () ->
+        let id = int (Db.insertRow ("threads", {| category = category; title = title; user_id = Auth.id (); created = now (); active = now () |}))
+        Db.insertRow ("posts", {| thread_id = id; user_id = Auth.id (); body = first; created = now () |}) |> ignore
+        id)
+
+[<Rpc>]
+[<Auth>]
+[<RateLimit(20, 60)>]
+let reply (thread: int) (body: string) : Thread =
+    if (find thread).locked && not (isAllowed "posts.moderate") then fail 409 "This thread is closed."
+    Db.insertRow ("posts", {| thread_id = thread; user_id = Auth.id (); body = text body; created = now () |}) |> ignore
+    Db.updateRow ("threads", thread, {| active = now () |}) |> ignore
+    changed thread
+
+/// Likes a post, or takes the like back.
+[<Rpc>]
+[<Auth>]
+let like (post: int) : Thread =
+    let found = visiblePost post
+    if found.user_id = Auth.id () then fail 422 "This one is yours."
+    Db.transaction (fun () ->
+        if Db.run ("DELETE FROM likes WHERE post_id = ? AND user_id = ?", post, Auth.id ()) = 0 then
+            Db.run ("INSERT INTO likes (post_id, user_id) VALUES (?, ?)", post, Auth.id ()) |> ignore)
+    changed found.thread_id
+
+/// Who asked, or a moderator, says which reply answers the question. The same one again takes it back.
+[<Rpc>]
+[<Auth>]
+let solve (post: int) : Thread =
+    let thread = find (visiblePost post).thread_id
+    if thread.user_id <> Auth.id () && not (isAllowed "posts.moderate") then fail 403 "Only who asked says what the answer is."
+    Db.updateRow ("threads", thread.id, {| solution_id = (if thread.solution_id = Some post then None else Some post) |}) |> ignore
+    changed thread.id
+
+[<Rpc>]
+[<Permission "posts.moderate">]
+let hide (post: int) (hidden: bool) : Thread =
+    let found = findPost post
+    Db.updateRow ("posts", post, {| hidden = hidden |}) |> ignore
+    if hidden then Db.run ("UPDATE threads SET solution_id = NULL WHERE solution_id = ?", post) |> ignore
+    changed found.thread_id
+
+[<Rpc>]
+[<Permission "posts.moderate">]
+let lock (thread: int) (locked: bool) : Thread =
+    find thread |> ignore
+    Db.updateRow ("threads", thread, {| locked = locked |}) |> ignore
+    changed thread

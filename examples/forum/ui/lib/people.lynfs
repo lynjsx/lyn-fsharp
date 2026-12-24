@@ -1,0 +1,47 @@
+module People
+
+type Person = { id: int; name: string; role: string }
+
+/// NK for Nora Kim
+[<Shared>]
+let initials (name: string) : string =
+    name.Split ' ' |> Array.filter (fun word -> word <> "") |> Array.truncate 2 |> Array.map (fun word -> word.Substring(0, 1).ToUpperInvariant()) |> String.concat ""
+
+let me () : Person option = Auth.user () |> Option.map (fun u -> u.read ())
+
+/// The accounts that the sign-in page offers. In production nobody sees them, unless it is a public demo.
+let demoPeople () : Person list = if Demo.isOpen then Db.query "SELECT id, name, role FROM users ORDER BY id LIMIT 4" else []
+
+[<Rpc>]
+[<Public>]
+[<RateLimit(10, 60)>]
+let signInUser (email: string) (password: string) : unit =
+    match Auth.attempt (email.Trim().ToLowerInvariant()) password with
+    | Some user -> Auth.signIn user
+    | None -> fail 401 "Invalid email or password."
+
+[<Rpc>]
+[<Public>]
+[<RateLimit(5, 60)>]
+let signUp (name: string) (email: string) (password: string) : unit =
+    let name, address = name.Trim(), email.Trim().ToLowerInvariant()
+    if name.Length < 2 || name.Length > 40 then fail 422 "Your name needs 2 to 40 characters."
+    if not (address.Contains '@') || address.Length > 200 then fail 422 "Write your email address."
+    if password.Length < 10 || password.Length > 200 then fail 422 "The password needs at least 10 characters."
+    if (Db.first<Row> ("SELECT id FROM users WHERE email = ?", address)).IsSome then fail 409 "This address has an account already."
+    let id = Db.insertRow ("users", {| name = name; email = address; password = Auth.hashPassword password; role = "member" |})
+    Db.first<Row> ("SELECT * FROM users WHERE id = ?", id) |> Option.iter Auth.signIn
+
+/// Takes an account of the demo without a password.
+[<Rpc>]
+[<Public>]
+[<RateLimit(30, 60)>]
+let switchUser (id: int) : unit =
+    if not Demo.isOpen then fail 403 "Sign in with your email and password."
+    match Db.first<Row> ("SELECT * FROM users WHERE id = ?", id) with
+    | Some user -> Auth.signIn user
+    | None -> fail 404 "There is no such account."
+
+[<Rpc>]
+[<Public>]
+let signOutUser () : unit = Auth.signOut ()
