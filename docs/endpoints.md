@@ -9,10 +9,10 @@ module Items
 
 open System.Collections.Concurrent
 
-type Item = { id: int; name: string; price: float }
 type NewItem = { name: string; price: float }
+type Item = { id: int; name: string; price: float }
 
-let private items = ConcurrentDictionary [ KeyValuePair(1, { id = 1; name = "Tea"; price = 4.5 }) ]
+let private items = ConcurrentDictionary(dict [ 1, { id = 1; name = "Tea"; price = 4.5 } ])
 
 [<Route "/api/items">]
 [<Public>]

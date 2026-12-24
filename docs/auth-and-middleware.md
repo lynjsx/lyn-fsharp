@@ -1,17 +1,23 @@
 # Signing in and permissions
 
 ```fsharp
-// app/AppSetup.fs
-module AppSetup
+// app/OfficeHours.fs
+module OfficeHours
 
-open System
 open Lyn
 
-/// A page or an endpoint with [<Middleware(typeof<OfficeHours>)>] is asked for through this.
-type OfficeHours() =
+/// A page or an endpoint with [<Middleware(typeof<OfficeHours.Check>)>] is asked for through this.
+type Check() =
     interface LynServer.Http.ILynMiddleware with
         member _.Handle(request, next) =
             if isNull (request.Header "x-closed") then next.Invoke request else LynResponse.Text("We are closed", 503)
+```
+
+```fsharp
+// app/AppSetup.fs
+module AppSetup
+
+open Lyn
 
 let configure (app: LynApp) =
     // Reads the cookie that Auth.signIn sets. APP_KEY in .env signs it
@@ -79,7 +85,7 @@ let deletePost (id: int) : string = $"Post {id} is gone."
 
 [<Page "/account">]
 [<Auth>]
-[<Middleware(typeof<AppSetup.OfficeHours>)>]
+[<Middleware(typeof<OfficeHours.Check>)>]
 let Account () =
     let said = state ""
     let name = match Auth.user () with Some u -> u.text "name" | None -> ""
@@ -104,7 +110,7 @@ let Account () =
 | `[<Auth "staff">]` | Who has the ability |
 | `[<Permission "posts.delete">]` | Who has the permission |
 | `[<RateLimit(10, 60)>]` | At most 10 requests of one address in 60 seconds |
-| `[<Middleware(typeof<OfficeHours>)>]` | What the middleware lets through |
+| `[<Middleware(typeof<OfficeHours.Check>)>]` | What the middleware lets through |
 
 They work on pages, layouts (for every page inside), endpoints and server functions. Without a sign-in the answer is 401.
 With `"login_path": "/login"` in `lyn.json`, a page sends the visitor there instead, and `?next=` says where they

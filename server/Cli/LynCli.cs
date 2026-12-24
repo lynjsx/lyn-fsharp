@@ -1003,9 +1003,9 @@ Commands:
                                         Run the migrations, undo the last batch (or N of them), list them
   queue:work [dir] [--stop-when-empty|--once] [--sleep=ms] [--max-jobs=N] [--lease=s]
                                         Work the app's queue (loads the app; loops until Ctrl+C)
-  queue:status|failed [dir]             Inspect the app's jobs
+  queue:status|queue:failed [dir]       Inspect the app's jobs
   queue:retry <id|all> [dir] [--force]  Queue failed jobs again (--force: one left running)
-  schedule:list|run [dir]               List the app's cron tasks, or run the due ones (for crontab)
+  schedule:list|schedule:run [dir]      List the app's cron tasks, or run the due ones (for crontab)
   schedule:work [dir] [--once]          Run due tasks every minute in the foreground
   split:plan [dir]                      The [<Service>] functions and their processes
   ui:list                               The UI kit: DataTable, VirtualList, Pagination, CrudPanel
@@ -1014,7 +1014,7 @@ Commands:
   ui:export <Component|file.lynfs> [dir] [--out=..] [--name=..] [--version=..] [--author=..] [--description=..]
   ui:install <bundle.json> [dir]        Install the components of a .lyn-ui.json
   lsp                                   Start built-in LSP 3.17 server over stdio
-  version / help                        Show version or help
+  version|help                          Show version or help
 """);
     }
 }

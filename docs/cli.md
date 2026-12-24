@@ -5,7 +5,7 @@
 | | |
 | --- | --- |
 | `lynfs new my-app` | A new app: also `--minimal`, `--api`, `--saas`, and `--ext=lfs` for files that end in `.lfs` |
-| `lynfs dev` | Serves the app with Studio, compiles what you change and shows it. `--port=8080` |
+| `lynfs dev` | Serves the app with Studio, compiles what you change and shows it. `--port=8080`; with `--host=0.0.0.0` other computers can reach it |
 | `lynfs serve --prod` | As in production: no Studio, no details in errors |
 | `lynfs check` | Compiles everything and says what is wrong. `--format=json` or `github` for other programs |
 | `lynfs build` | Makes a folder that runs without the compiler and your sources |
@@ -33,7 +33,6 @@ Libraries for the app go as `.dll` files into its folder `lib/`. There is no `.f
 | `database` | The SQLite file |
 | `login_path` | Where a page sends visitors who must sign in |
 | `port` | 8080 |
-| `host` | `127.0.0.1`. With `0.0.0.0` other computers can reach the app |
 | `hsts` | `true` behind a proxy with HTTPS: browsers use only HTTPS then |
 | `trusted_proxies` | Addresses of proxies whose `X-Forwarded-For` counts |
 | `sources`, `pages`, `components`, `public`, `cache`, `bootstrap`, `migrations` | Folders and files, when they have other names |

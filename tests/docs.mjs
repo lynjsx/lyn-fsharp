@@ -165,7 +165,7 @@ const TESTS = {
     check(ok.status === 201 && /"name":"[\w-]+\.png"/.test(ok.text), 'a picture', ok.text);
     same((await ask(s, '/api/pictures/' + JSON.parse(ok.text).name)).status, 200, 'is kept');
     same((await ask(s, '/api/pictures/..%2f..%2f..%2flyn.json')).status !== 200, true, 'and nothing else can be read so');
-    same((await send('me.png', Buffer.from('<html><script>1</script></html>'))).status, 422, 'a page that is called a picture');
+    same((await send('me.png', Buffer.from('<html><script>1</script></html>'))).status, 415, 'a page that is called a picture');
     check(await s.logged('A new picture'), 'the mail is in the terminal', s.log);
     const n = async () => JSON.parse((await ask(s, '/api/answer')).text).value;
     const a = await n();
@@ -175,8 +175,10 @@ const TESTS = {
   },
   async 'ui-components'(s) {
     const p = await open(s, '/');
-    await p.type('input[type=search], input', 'Tea 100');
-    check(p.document.body.textContent.includes('Tea 100') && p.all('nav a').some(e => /page=4/.test(e.getAttribute('href') || '')), 'the kit', p.html.slice(0, 800));
+    await p.type('input[type=search]', 'Tea 100');
+    same(p.all('table tbody tr').length, 1, 'the table searches');
+    await p.click(p.all('nav button').find(b => b.textContent === 'Next') || p.all('nav button').at(-1));
+    same(p.text('#page'), 'Page 2', 'the pages tell their handler');
     p.close();
   },
   async 'studio-and-admin'(s) {
@@ -199,7 +201,7 @@ const SETUP = {
   'queue-and-schedule': { config: BOOT },
   'files-mail-cache': { config: BOOT },
   'studio-and-admin': { config: BOOT, files: { 'ui/api/enter.lynfs': 'module Enter\n\n[<Route "/enter">]\n[<Public>]\nlet enter () =\n    Auth.signIn (Row(System.Collections.Generic.Dictionary<string, obj>(dict [ "id", box 1; "role", box "admin" ])))\n    "in"\n' } },
-  'ui-components': { before: async dir => { for (const c of ['DataTable', 'Pagination']) { const r = await run(['ui:add', c, dir]); if (r.code) return r; } return run(['ui:list']); } },
+  'ui-components': { before: async dir => { for (const c of ['DataTable', 'Pagination', 'VirtualList', 'CrudPanel']) { const r = await run(['ui:add', c, dir]); if (r.code) return r; } return run(['ui:list']); } },
 };
 
 async function guide(file) {

@@ -442,6 +442,18 @@ type Emitter(u: Unit1, index: Index, plan: Plan option) =
     /// An error in { ... } is one of the line where its code begins, not of the line with the brace.
     let code (h: Hole) = (let mutable i = h.From in (while i < h.To && Char.IsWhiteSpace src.Text[i] do i <- i + 1); if i < h.To then i else h.From)
 
+    /// 1 .. 5, which F# takes in [ ] but not in ( ).
+    let isRange (a: int, b: int) =
+        let mutable depth, quoted, found = 0, false, false
+        for i in a .. b - 2 do
+            match src.Text[i] with
+            | '"' -> quoted <- not quoted
+            | '(' | '[' | '{' when not quoted -> depth <- depth + 1
+            | ')' | ']' | '}' when not quoted -> depth <- depth - 1
+            | '.' when not quoted && depth = 0 && src.Text[i + 1] = '.' -> found <- true
+            | _ -> ()
+        found
+
     member _.Out = out
 
     member e.Pieces(pieces: Piece list, shift: int) =
@@ -681,7 +693,7 @@ type Emitter(u: Unit1, index: Index, plan: Plan option) =
                 match s with
                 | When x -> (out.Raw "if "; e.Cond(x, c + 2); out.Raw " then")
                 | Bind(p, v) -> (out.Raw "let "; e.Range(p, c + 2); out.Raw " = "; e.Range(v, c + 2); c <- c - 2)
-                | Loop(p, v) -> (out.Raw "for "; e.Range(p, c + 2); out.Raw " in "; e.Range(v, c + 2); out.Raw " do")
+                | Loop(p, v) -> (out.Raw "for "; e.Range(p, c + 2); out.Raw " in "; (if isRange v then (out.Raw "["; e.Block(u.Pieces, fst v, snd v, c + 3); out.Line(c + 2); out.Raw "]") else e.Range(v, c + 2)); out.Raw " do")
                 | Clause(v, clauses) ->
                     out.Raw "match "
                     let list l = l |> List.iteri (fun i r -> (if i > 0 then (out.Line(c + 2); out.Raw ", ")); e.Range(r, c + 4))

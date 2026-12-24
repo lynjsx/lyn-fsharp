@@ -8,6 +8,8 @@ public static class Page
     public sealed class PageState
     {
         public string? Title { get; set; }
+        /// <summary>The page has said its title: a layout around it can't change it any more.</summary>
+        public bool TitleKept { get; set; }
         public string CurrentPath { get; set; } = "/";
         public int Status { get; set; } = 200;
         public bool IsNotFound { get; set; }
@@ -66,7 +68,7 @@ public static class Page
 
     public static void title(string? value)
     {
-        if (Current.Value is { } st) st.Title = value;
+        if (Current.Value is { TitleKept: false } st) st.Title = value;
     }
 
     public static void Title(string? value) => title(value);

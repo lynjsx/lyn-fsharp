@@ -606,6 +606,8 @@ public sealed partial class LynProject : IDisposable
                         inner = RenderActiveComponent(NotFoundRoute.Comp, new Dictionary<string, object?>(StringComparer.Ordinal)).Html;
                     }
                     if (route.Layouts.Count == 0) return inner;
+                    // The page is drawn before the layouts around it: the innermost title counts
+                    pageState.TitleKept = pageState.Title is not null;
 
                     string current = $"<lyn-slot data-pe-slot=\"{EscHtml(route.Layouts[^1])}\">{inner}</lyn-slot>";
                     for (int i = route.Layouts.Count - 1; i >= 0; i--)
@@ -616,6 +618,7 @@ public sealed partial class LynProject : IDisposable
                             ["children"] = new LynNode(current)
                         };
                         string wrapped = RenderActiveComponent(layName, layProps).Html;
+                        pageState.TitleKept = pageState.Title is not null;
                         current = i > 0
                             ? $"<lyn-slot data-pe-slot=\"{EscHtml(route.Layouts[i - 1])}\">{wrapped}</lyn-slot>"
                             : wrapped;

@@ -207,7 +207,9 @@ let private contexts (f: Facts) =
 /// Whether a function does what only a handler may: change state, use the browser or the event.
 let private writes (e: FSharpExpr) =
     exists (function Call(None, f, _, _, _) -> (let n = fullName f in n = "Lyn.Functions.op_ColonEquals" || n.StartsWith "Lyn.Browser.")
-                     | Call(Some _, f, _, _, _) -> (fullName f).StartsWith "Lyn.LynEvent." && not (f.LogicalName.StartsWith "get_")
+                     | Call(Some _, f, _, _, _) ->
+                         let n = fullName f
+                         n.StartsWith "Lyn.LynEvent." || n.StartsWith "Lyn.LynElement." || n.StartsWith "Lyn.LynFile." || (n.StartsWith "Lyn.LynCall`1." && List.contains f.LogicalName [ "run"; "send" ])
                      | _ -> false) e
 
 /// The parts that all browser code has.

@@ -12,9 +12,14 @@ The copy is yours: change it as you like. Lyn doesn't touch it again.
 [<Page "/">]
 let Teas () =
     let teas = [ for i in 1 .. 100 -> [ $"Tea {i}"; string (i % 9 + 3) ] ]
+    let page = state 1
+    let turn n = page <- n
     <main>
         <DataTable columns={[ "Name"; "Price" ]} rows={teas} perPage={10} title="Teas" />
-        <Pagination page={3} lastPage={12} baseUrl="/?page=" />
+        <VirtualList items={teas |> List.map List.head} height={200} />
+        <CrudPanel initial={[ "Balcony"; "Front row" ]} title="Seats" />
+        <Pagination total={120} perPage={10} onPage={turn} />
+        <p id="page">Page {page}</p>
     </main>
 ```
 
@@ -22,8 +27,8 @@ let Teas () =
 | --- | --- |
 | `DataTable` | A table with a search, sorting, rows to pick and pages |
 | `VirtualList` | A list of thousands of rows of which only the visible ones are in the page |
-| `CrudPanel` | Adds, changes and deletes records in the browser. For prototypes: nothing is kept |
-| `Pagination` | A bar of pages. Links only, no script |
+| `CrudPanel` | Adds, changes and deletes names in the browser. For prototypes: nothing is kept |
+| `Pagination` | A bar of pages that tells its handler which one was chosen |
 
 ## A page for a table
 
