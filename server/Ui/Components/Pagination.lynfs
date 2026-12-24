@@ -1,0 +1,37 @@
+/// <summary>
+/// Pagination: reactive numbered page navigation bar for lists and tables.
+/// </summary>
+public LynNode Pagination(int total, int perPage = 15, int initialPage = 1) {
+    int page = state(Math.Max(1, initialPage));
+    int pageSize = Math.Max(1, perPage);
+    int lastPage = Math.Max(1, ceilDiv(total, pageSize));
+    int cur = Math.Max(1, Math.Min(lastPage, page));
+    int start = Math.Max(1, cur - 2);
+    int end = Math.Min(lastPage, start + 4);
+    var pages = range(start, end);
+
+    return (
+        <nav aria-label="Pagination" style="display:flex;align-items:center;gap:6px;font:13px ui-sans-serif,system-ui,sans-serif">
+            <button
+                disabled={cur <= 1}
+                onClick={() => { page = Math.Max(1, cur - 1); }}
+                style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer"
+            >Prev</button>
+            {map(pages, p => (
+                <button
+                    key={p}
+                    aria-current={eq(p, cur) ? "page" : null}
+                    onClick={() => { page = p; }}
+                    style={eq(p, cur)
+                        ? "padding:6px 11px;border:1px solid #512bd4;border-radius:6px;background:#512bd4;color:#fff;font-weight:700;cursor:pointer"
+                        : "padding:6px 11px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#0f172a;cursor:pointer"}
+                >{p}</button>
+            ))}
+            <button
+                disabled={cur >= lastPage}
+                onClick={() => { page = Math.Min(lastPage, cur + 1); }}
+                style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer"
+            >Next</button>
+        </nav>
+    );
+}

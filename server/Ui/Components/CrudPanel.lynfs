@@ -1,0 +1,81 @@
+/// <summary>
+/// CrudPanel: search, create, inline edit, and delete panel with zero custom JS.
+/// </summary>
+public LynNode CrudPanel(
+    List<Dict> initialRows,
+    string title = "Items",
+    string namePlaceholder = "Item name..."
+) {
+    var rows = state(initialRows);
+    string search = state("");
+    string draft = state("");
+    string editingId = state("");
+    string editText = state("");
+    int nextId = state(size(initialRows) + 1);
+
+    string q = lower(trim(search));
+    var visible = eq(q, "")
+        ? rows
+        : filter(rows, r => contains(lower(get(r, "name")), q));
+
+    return (
+        <section style="font:14px/1.5 ui-sans-serif,system-ui,sans-serif;border:1px solid #e2e8f0;border-radius:10px;background:#fff;overflow:hidden">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;background:#f8fafc;border-bottom:1px solid #e2e8f0;flex-wrap:wrap">
+                <strong style="font-size:16px">{title} ({size(visible)})</strong>
+                <input
+                    type="search"
+                    value={search}
+                    placeholder="Filter..."
+                    onInput={e => { search = e.target.value; }}
+                    style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;font:13px inherit"
+                />
+            </div>
+            <div style="display:flex;gap:8px;padding:12px 16px;border-bottom:1px solid #f1f5f9">
+                <input
+                    value={draft}
+                    placeholder={namePlaceholder}
+                    onInput={e => { draft = e.target.value; }}
+                    style="flex:1;padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;font:13px inherit"
+                />
+                <button
+                    onClick={() => {
+                        string clean = trim(draft);
+                        if (size(clean) > 0) {
+                            rows = concat(rows, dict("id", nextId, "name", clean));
+                            nextId = nextId + 1;
+                            draft = "";
+                        }
+                    }}
+                    style="padding:7px 14px;border:none;border-radius:6px;background:#512bd4;color:#fff;font-weight:600;cursor:pointer"
+                >Add</button>
+            </div>
+            <ul style="list-style:none;margin:0;padding:0">
+                {size(visible) == 0
+                    ? <li style="padding:20px;text-align:center;color:#64748b">No items yet.</li>
+                    : map(visible, row => (
+                        <li key={get(row, "id")} style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 16px;border-bottom:1px solid #f1f5f9">
+                            {eq(editingId, str(get(row, "id")))
+                                ? <input value={editText} onInput={e => { editText = e.target.value; }} style="flex:1;padding:5px 8px;border:1px solid #512bd4;border-radius:6px" />
+                                : <span>{str(get(row, "name"))}</span>}
+                            <div style="display:flex;gap:6px">
+                                {eq(editingId, str(get(row, "id")))
+                                    ? <button onClick={() => {
+                                        var targetId = get(row, "id");
+                                        rows = map(rows, r => eq(get(r, "id"), targetId) ? withKey(r, "name", trim(editText)) : r);
+                                        editingId = "";
+                                      }} style="padding:4px 10px;border:1px solid #059669;border-radius:6px;background:#059669;color:#fff;cursor:pointer">Save</button>
+                                    : <button onClick={() => { editingId = str(get(row, "id")); editText = str(get(row, "name")); }} style="padding:4px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer">Edit</button>}
+                                <button
+                                    onClick={() => {
+                                        var targetId = get(row, "id");
+                                        rows = filter(rows, r => ne(get(r, "id"), targetId));
+                                    }}
+                                    style="padding:4px 10px;border:1px solid #fecaca;border-radius:6px;background:#fef2f2;color:#b91c1c;cursor:pointer"
+                                >Delete</button>
+                            </div>
+                        </li>
+                    ))}
+            </ul>
+        </section>
+    );
+}

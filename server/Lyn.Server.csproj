@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Lyn</RootNamespace>
+    <AssemblyName>Lyn.Server</AssemblyName>
+    <Version>0.1.0</Version>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Lyn.FSharp" />
+    <InternalsVisibleTo Include="lynfs" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\runtime\dist\*.*" LogicalName="Lyn.Runtime.Dist.%(Filename)%(Extension)" />
+    <!-- Studio and Admin pages: the same files in every Lyn port, never edited here (see Studio/SharedUi.cs) -->
+    <EmbeddedResource Include="Studio\Resources\ui\*.*" LogicalName="Lyn.Studio.Ui.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Studio\Resources\admin-docs.json" LogicalName="Lyn.Studio.admin-docs.json" />
+    <EmbeddedResource Include="Ui\Components\*.lynfs" LogicalName="Lyn.Ui.Components.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

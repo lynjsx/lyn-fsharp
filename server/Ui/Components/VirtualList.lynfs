@@ -1,0 +1,43 @@
+/// <summary>
+/// VirtualList: windowed viewport list for large collections (10,000+ rows at 60fps).
+/// </summary>
+public LynNode VirtualList(
+    List<Dict> items,
+    int itemHeight = 40,
+    int height = 360,
+    int overscan = 4,
+    string labelKey = "title",
+    string subKey = ""
+) {
+    int scrollTop = state(0);
+    int rowH = Math.Max(20, itemHeight);
+    int viewH = Math.Max(rowH, height);
+    int total = size(items);
+    int totalH = total * rowH;
+    int startIdx = Math.Max(0, toInt(scrollTop / rowH) - overscan);
+    int visibleCount = ceilDiv(viewH, rowH) + overscan * 2;
+    int endIdx = Math.Min(total, startIdx + visibleCount);
+    var windowItems = slice(items, startIdx, endIdx);
+    int padTop = startIdx * rowH;
+
+    return (
+        <div
+            onScroll={e => { scrollTop = toInt(e.target.scrollTop); }}
+            style={$"height:{viewH}px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:10px;background:#fff;position:relative;font:14px ui-sans-serif,system-ui,sans-serif"}
+        >
+            <div style={$"height:{totalH}px;position:relative"}>
+                <div style={$"position:absolute;top:{padTop}px;left:0;right:0"}>
+                    {map(windowItems, item => (
+                        <div
+                            key={get(item, "id")}
+                            style={$"height:{rowH}px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid #f1f5f9;box-sizing:border-box"}
+                        >
+                            <span style="font-weight:500;color:#0f172a">{str(get(item, labelKey))}</span>
+                            {truthy(subKey) ? <span style="font-size:12px;color:#64748b">{str(get(item, subKey))}</span> : null}
+                        </div>
+                    ))}
+                </div>
+            </div>
+        </div>
+    );
+}
