@@ -80,7 +80,7 @@ type Member = { V: FSharpMemberOrFunctionOrValue; Args: FSharpMemberOrFunctionOr
 type Signal = { Name: string; Kind: string; Init: FSharpExpr; Args: FSharpExpr list }
 
 /// What the compiler hands to the server about a component's browser code.
-type Compiled = { Js: string; Modules: string list; Calls: string list }
+type Compiled = { Js: string; Debug: string; Modules: string list; Calls: string list }
 
 type Job(members: Dictionary<string, Member>, errors: List<exn>) =
     let facts = Dictionary<string, Facts>()
@@ -217,6 +217,7 @@ let private writes (e: FSharpExpr) =
 type Base(job: Job, script: Script, home: Checked) =
     inherit Part(script)
     member _.Home = home
+    override _.Mark r = script.Mark(home.Unit, home.Start r)
     override _.Note u = match u with Unsupported(r, m) -> (job.Errors.Add(home.Error(r, m)); true) | _ -> false
 
     /// A function or value of the app with [<Shared>].
@@ -903,7 +904,7 @@ type Island(job: Job, m: Member, plan: Plan) =
             plan.Ends[name] <-
                 { Root = start; RootEnd = f.End; Before = List.ofSeq before; Whole = whole; Name = name
                   Done = $"""lyn__.Done({literal (String.Join(",", modules))}, {literal script.Reads}, false, root__)""" }
-            Some { Js = code; Modules = modules; Calls = List.ofSeq script.Calls }
+            Some { Js = Maps.plain code; Debug = Maps.debug script.Files name code; Modules = modules; Calls = List.ofSeq script.Calls }
 
     member private x.Local(v: FSharpMemberOrFunctionOrValue, value: FSharpExpr) =
         let k = idOf v

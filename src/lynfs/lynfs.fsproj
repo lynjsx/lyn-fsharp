@@ -20,6 +20,7 @@
     <Compile Include="Types.fs" />
     <Compile Include="Checks.fs" />
     <Compile Include="Table.fs" />
+    <Compile Include="Maps.fs" />
     <Compile Include="Emit.fs" />
     <Compile Include="Browser.fs" />
     <Compile Include="Loading.fs" />

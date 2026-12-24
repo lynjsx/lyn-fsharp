@@ -343,6 +343,7 @@ type HostCompiler() =
                 let functionOf (m: Member) = u.Functions |> List.tryFind (fun f -> f.Name = m.V.DisplayNameCore)
                 let plan = Plan()
                 let scripts = Dictionary<string, string>(StringComparer.Ordinal)
+                let debug = Dictionary<string, string>(StringComparer.Ordinal)
                 let meta = Dictionary<string, JsEmitter.CompMeta>(StringComparer.Ordinal)
                 let calls = HashSet<string>(StringComparer.Ordinal)
                 let components, functions = List<Analyzer.CompDef>(), List<Analyzer.FnDef>()
@@ -370,6 +371,7 @@ type HostCompiler() =
                                     match Island(job, m, plan).Compile() with
                                     | Some x ->
                                         scripts[f.Name] <- x.Js
+                                        debug[f.Name] <- x.Debug
                                         meta[f.Name] <- JsEmitter.CompMeta(true, List x.Modules, false, Text.Encoding.UTF8.GetByteCount x.Js)
                                         d.IsInteractive <- true
                                         d.UsesServer <- not x.Calls.IsEmpty
@@ -390,7 +392,7 @@ type HostCompiler() =
                         { Unit = u; Written = e.Out.Text
                           File = FileCompiler.CompiledFile(File = u.File, FullClassName = cls, Hash = FileCompiler.Sha1Hex u.Src.Text,
                                                            Analysis = Analyzer.Analysis(u.File, u.Src.Text, components, functions, Graph = graph c job shown),
-                                                           JsComponents = scripts, Meta = meta, BrowserCalls = calls) }
+                                                           JsComponents = scripts, JsDebug = debug, Meta = meta, BrowserCalls = calls) }
             raiseAll errors
             List.ofSeq out, written |> List.map (fun (u, o, p) -> p, o, u))
 

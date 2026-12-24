@@ -90,6 +90,12 @@ type Script() =
     let reads = Dictionary<string, HashSet<string>>()
     /// Functions and components in front of the registration, in the order that they need.
     member val Parts = List<string>()
+    /// The files that the code is from, by the numbers in its marks.
+    member val Files = List<Unit1>()
+    member s.Mark(u: Unit1, pos: int) =
+        let known = s.Files.FindIndex(fun f -> obj.ReferenceEquals(f, u))
+        if known < 0 then s.Files.Add u
+        Maps.mark (if known < 0 then s.Files.Count - 1 else known) pos
     member val Named = Dictionary<string, string>()
     member val Asyncs = HashSet<string>()
     member val Modules = HashSet<string>()
@@ -193,6 +199,8 @@ type Part(script: Script) =
     abstract Looped: FSharpExpr * Env -> Env
     /// For what follows `let x = ...` with something of the server's.
     abstract Bound: FSharpMemberOrFunctionOrValue * FSharpExpr * Env -> Env
+    /// The mark of a statement: where it is in the source.
+    abstract Mark: range -> string
     /// Notes a problem so that the next one is found too.
     abstract Note: exn -> bool
 
@@ -515,7 +523,7 @@ type Part(script: Script) =
             $"{{ {temps}{front}{code} }}"
         else
             let code = x.Ex(body, env)
-            if f.Temps.Count > 0 then $"{{ let {(commas f.Temps)}; return {code}; }}" else wrap code
+            if f.Temps.Count > 0 then $"{{ let {(commas f.Temps)}; {x.Mark body.Range}return {code}; }}" else x.Mark body.Range + wrap code
 
     member private x.Apply(f: FSharpExpr, args: FSharpExpr list, e: FSharpExpr, env: Env) : string =
         let rec format f = match f with Let((_, init, _), _) -> format init | Call(None, m, _, _, [ a ]) when m.LogicalName = "sprintf" || m.LogicalName = "failwithf" || m.LogicalName = "printfn" || m.LogicalName = "printf" -> Some(m.LogicalName, a) | Application(g, _, []) -> format g | _ -> None
@@ -917,6 +925,10 @@ type Part(script: Script) =
 
     /// JavaScript statements for e.
     member x.Block(e: FSharpExpr, env: Env, sink: Sink) : string =
+        let code = x.Statement(e, env, sink)
+        if code = "" || Maps.marked code then code else x.Mark e.Range + code
+
+    member private x.Statement(e: FSharpExpr, env: Env, sink: Sink) : string =
         let last () =
             if isUnit e then ""
             else

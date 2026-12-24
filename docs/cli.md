@@ -22,6 +22,10 @@
 `.lynfs` and `.lfs` are the same language, and one project may have both. A mistake is shown as `ui/pages/index.lynfs:12:9`,
 with what is wrong and often with what to write instead.
 
+While you develop, the browser's code comes with source maps: the tools of a browser at the same computer show your `.lynfs`
+files with the functions that run there, and a breakpoint goes to their lines. Nobody else gets them, and `--prod` and
+`lynfs build` have none.
+
 Libraries for the app go as `.dll` files into its folder `lib/`. There is no `.fsproj` and no NuGet in Lyn F# itself.
 
 ## lyn.json

@@ -19,7 +19,8 @@ What is missing or different in 0.1.0.
   markup.
 - Two files that use each other are an error, as in F#: put what both need into a third.
 - A migration is compiled with the app, so a mistake in one stops the app.
-- A handler can't be debugged in the browser as F# yet: there are no source maps.
+- The source maps of the browser's code go to statements, not to every part of an expression, and names in the browser's
+  debugger are those of the JavaScript.
 - There is no VS Code extension, no formatter, no NuGet package and no template for `dotnet new`. Libraries go into `lib/`
   as `.dll` files.
 - Studio doesn't run demos of components from the internet.

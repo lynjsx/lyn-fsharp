@@ -20,7 +20,7 @@ public sealed partial class LynProject : IDisposable
         string Name, object Instance, MethodInfo Method, string Js, JsEmitter.CompMeta? Meta,
         string File, int Line, Analyzer.RouteAnn? Route, Analyzer.AuthAnn? Auth,
         List<Analyzer.PermissionAnn> Permissions, List<Analyzer.Param> Params, Analyzer.RateLimitAnn? RateLimit = null,
-        IReadOnlyList<Http.ILynMiddleware>? Middlewares = null);
+        IReadOnlyList<Http.ILynMiddleware>? Middlewares = null, string? Debug = null);
 
     public sealed record PageRoute(
         string Pattern, Regex Regex, List<string> ParamNames, string Comp,
@@ -292,7 +292,7 @@ public sealed partial class LynProject : IDisposable
                 _components[cd.Name] = new CompEntry(
                     cd.Name, instance, method, js ?? "", meta, path, cd.Line,
                     cd.Route, cd.Auth, cd.Permissions, cd.Params, cd.RateLimit,
-                    CreateMiddlewares(type, cd.Name, cd.Line, cd.Middlewares, path));
+                    CreateMiddlewares(type, cd.Name, cd.Line, cd.Middlewares, path), cf.JsDebug.GetValueOrDefault(cd.Name));
             }
 
             foreach (var page in PagesOf(path, cf.Analysis))
@@ -694,6 +694,11 @@ public sealed partial class LynProject : IDisposable
             }
         }
 
+        // The developer at this computer gets the same code with source maps, which show the .lynfs files; nobody else does
+        List<string>? debug = null;
+        if (Config.Dev && !LynConfig.IsProductionEnv() && ctx.Request is not null && Http.LocalVisitor.IsLocal(ctx.Request))
+            debug = seen.Select(n => _components.GetValueOrDefault(n)).Where(c => !string.IsNullOrEmpty(c?.Js)).Select(c => c!.Debug ?? c.Js).ToList();
+
         var ctxSnap = ctx.ContextStore.ClientSnapshot(ctx.User);
         string stateHtml = ctx.RenderStateScripts();
         if (ctxSnap.Count > 0)
@@ -704,7 +709,7 @@ public sealed partial class LynProject : IDisposable
 
         return BrowserRuntime.RuntimeTags(
             ctx.Modules, compJs.ToString(),
-            Config.AssetBase, Config.Dev, spa, ctx.Islands.Count > 0, stateHtml);
+            Config.AssetBase, Config.Dev, spa, ctx.Islands.Count > 0, stateHtml, debug);
     }
 
     private string BuildPermissionsMeta(object? user)

@@ -110,7 +110,8 @@ public static class BrowserRuntime
         bool dev,
         bool spa,
         bool hasIslands,
-        string? stateHtml)
+        string? stateHtml,
+        IReadOnlyList<string>? debug = null)
     {
         if (!hasIslands && !spa && !dev && string.IsNullOrEmpty(compJs)) return "";
 
@@ -133,7 +134,10 @@ public static class BrowserRuntime
         }
 
         string inline = compJs ?? "";
-        if (!string.IsNullOrEmpty(inline))
+        // (a source map belongs to one script, and its first line is the one that the tag is in)
+        if (debug is not null)
+            foreach (string one in debug) sb.Append("<script data-lyn-components>").Append(EscapeInlineScript(one)).Append("\n</script>\n");
+        else if (!string.IsNullOrEmpty(inline))
         {
             inline = EscapeInlineScript(inline);
             sb.Append("<script data-lyn-components>\n").Append(inline).Append("\n</script>\n");

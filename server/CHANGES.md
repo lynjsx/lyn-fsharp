@@ -28,7 +28,7 @@ What isn't in the list below is Lyn C#'s file, but for `names.sed`.
 | `Runtime/Page.cs` | The page's title wins over the ones of the layouts around it |
 | `Http/LynResponse.cs` | A space in a `Location` is `%20` |
 | `Runtime/LynSourceMap.cs` | F#'s library says its files and lines too: they aren't the app's |
-| `Runtime/LynNode.cs`, `Runtime/ComponentContext.cs`, `Runtime/BrowserRuntime.cs` | `Root`; whether a page asks for permissions; the script `fsharp.js` |
+| `Runtime/LynNode.cs`, `Runtime/ComponentContext.cs`, `Runtime/BrowserRuntime.cs` | `Root`; whether a page asks for permissions; the script `fsharp.js`; one script for each component with its source map, for a visitor at this computer while developing |
 | `Db/LynDb.cs` | A migration is a module with `up` and `down` |
 | `Queue/LynQueue.cs` | `AppFolder` and `KeepInFolder`: jobs of an app are kept in `storage/queue` |
 | `Cli/LynCli.cs`, `Cli/AppScaffold.cs`, `Ui/CrudScaffold.cs`, `Ui/UiKit.cs`, `Ui/RemoteRegistry.cs` | The command `lynfs`: new apps, pages and components in F#; while developing the worker runs in the same process |

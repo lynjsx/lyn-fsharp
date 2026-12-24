@@ -401,7 +401,65 @@ async function long() {
   check(r.ok && ms < 60000, `${text.split('\n').length} lines in ${ms} ms`, r.out.slice(0, 500));
 }
 
+/** Source maps: a position in the browser's code names the line of the file; nothing of the server is in them */
+async function maps() {
+  const text = `let private key = "server-only-text"
+
+[<Rpc>]
+[<Public>]
+let save (n: int) = (let note = "server-only-text" in n + note.Length)
+
+[<Shared>]
+let twice (n: int) =
+    let m = n + n
+    m
+
+[<Page "/">]
+let Index () =
+    let n = state 1
+    let add () =
+        let before = n
+        n <- before + twice 1 + Sums.third n
+    <main>
+        <b onClick={fun _ -> add ()}>{n}</b>
+        <i onClick={fun _ ->
+            n <- save n}>s</i>
+        <u onClick={fun _ -> n <- n - 7}>u</u>
+    </main>
+`;
+  const sums = 'module Sums\n\nopen Lyn\n\nlet hidden = "server-only-text"\n\n[<Shared>]\nlet third (n: int) =\n    let k = n / 3\n    k + 1\n';
+  const files = { 'ui/pages/index.lynfs': text, 'app/Sums.fs': sums };
+  const s = await serve(app('maps', files));
+  const html = (await ask(s, '/')).text;
+  const script = [...html.matchAll(/<script data-lyn-components[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(c => c.includes('sourceMappingURL')) || '';
+  const map = JSON.parse(Buffer.from(/base64,(\S+)/.exec(script)?.[1] || 'e30=', 'base64').toString());
+  const page = (map.sources || []).findIndex(x => x.startsWith('file:///') && x.endsWith('/ui/pages/index.lynfs')), other = (map.sources || []).findIndex(x => x.endsWith('/app/Sums.fs'));
+  check(page >= 0 && other >= 0, 'the map names the files', JSON.stringify(map.sources));
+  const lines = map.sourcesContent?.[page]?.split('\n') || [];
+  same([lines.length, lines[15], map.sourcesContent?.[other]?.split('\n')[8]], [text.split('\n').length, '        let before = n', '    let k = n / 3'], 'with their code at its lines');
+  check(!html.includes('server-only') && !JSON.stringify(map).includes('server-only'), 'and only the functions that run in the browser');
+  // The place of a piece of code, read as a browser does
+  const D = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const line = needle => {
+    const at = script.indexOf(needle), row = script.slice(0, at).split('\n').length - 1, col = at - script.lastIndexOf('\n', at) - 1;
+    let src = 0, file = 0, found = [-1, 0];
+    (map.mappings || '').split(';').forEach((group, r) => { let c = 0; for (const seg of group.split(',').filter(Boolean)) { const v = []; let n = 0, sh = 0; for (const ch of seg) { const d = D.indexOf(ch); n |= (d & 31) << sh; sh += 5; if (!(d & 32)) { v.push(n & 1 ? -(n >> 1) : n >> 1); n = 0; sh = 0; } } c += v[0]; file += v[1]; src += v[2]; if (r === row && c <= col) found = [file, src]; } });
+    return at < 0 ? needle + ' is not there' : `${found[0] === page ? 'page' : 'sums'}:${found[1] + 1}`;
+  };
+  same([line('const before'), line('const m ='), line('const k ='), line('"save"'), line('- 7')], ['page:16', 'page:9', 'sums:9', 'page:21', 'page:22'], 'statements at their lines');
+  const w = await open(s, '/');
+  await w.click('u');
+  same(w.text('b'), '-6', 'the code with a map runs');
+  const far = await ask(s, '/', { headers: { 'X-Forwarded-For': '203.0.113.9' } });
+  check(far.text.includes('__lyn.register') && !far.text.includes('sourceMappingURL') && !/[\u0001\u0002]/.test(far.text), 'nobody else gets them', far.text.slice(0, 200));
+  await s.stop();
+  const prod = await serve(app('maps-prod', files), { env: { APP_ENV: 'production', APP_KEY: 'a-key-that-only-this-test-knows-' } });
+  const live = await ask(prod, '/');
+  check(live.text.includes('__lyn.register') && !live.text.includes('sourceMappingURL'), 'and there are none in production', live.text.slice(0, 200));
+  await prod.stop();
+}
+
 const only = process.argv.slice(2);
-const all = [guards, browser, lines, places, ownNames, calls, plain, server, long].filter(f => !only.length || only.includes(f.name));
+const all = [guards, browser, lines, places, ownNames, calls, plain, server, long, maps].filter(f => !only.length || only.includes(f.name));
 await Promise.all([0, 1].map(async () => { for (let f; (f = all.shift());) try { await f(); } catch (e) { check(false, f.name, String(e.stack || e)); } }));
 done('lessons');

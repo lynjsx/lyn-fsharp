@@ -72,10 +72,10 @@ Files may end in `.lfs` instead of `.lynfs`; it is the same language.
 
 Works and is tested: components, state, handlers and reactive markup, server functions, endpoints, pages and layouts,
 sessions and permissions, SQLite with migrations, live pages, the queue and the schedule, uploads, mail and the cache;
-the `lynfs` command with `new`, `dev`, `check`, `build` and the rest; Lyn Studio and Lyn Admin; and a
-[language server](docs/editors.md).
+source maps, so that the tools of a browser show your F#; the `lynfs` command with `new`, `dev`, `check`, `build` and the
+rest; Lyn Studio and Lyn Admin; and a [language server](docs/editors.md).
 
-Missing: an extension for VS Code, source maps, NuGet packages, releases. Other databases than SQLite, S3 and Redis are in the
+Missing: an extension for VS Code, NuGet packages, releases. Other databases than SQLite, S3 and Redis are in the
 server part but haven't been tried from F#. The whole list is in [Limits](docs/limits.md).
 
 ## Working on it
