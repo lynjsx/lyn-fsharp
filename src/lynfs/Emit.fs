@@ -281,6 +281,7 @@ type Part(script: Script) =
             | Call(None, m, _, _, _) when m.LogicalName = "op_Range" || m.LogicalName = "op_RangeStep" -> true
             | _ -> false
         if literal e then None
+        elif exists (function Call(None, m, _, _, _) -> (fullName m).StartsWith "Lyn.Browser." | _ -> false) e then None
         elif env.Handler && not (path e) then None
         else x.Take(e, env)
 
@@ -371,6 +372,7 @@ type Part(script: Script) =
             if exists (function WhileLoop _ | FastIntegerForLoop _ | TryWith _ | LetRec _ -> true | _ -> false) e then x.Run(e, env)
             else $"({x.Ex(a, env)}, {x.Ex(b, env)})"
         | DecisionTree(d, targets) -> x.Decide(e, d, targets, env)
+        | Application(f, _, []) -> x.Ex(f, env)
         | Application(f, _, args) -> x.Apply(f, args, e, env)
         | Lambda _ -> (let code, frame = x.Lambda(e, env, false) in code)
         | Call(o, m, _, targs, args) -> x.Call(e, o, m, List.ofSeq targs, args |> List.filter (isUnit >> not), env)
@@ -474,6 +476,9 @@ type Part(script: Script) =
 
     /// A lambda; its parameters one after the other. Its frame says whether it waits for the server.
     member x.Lambda(e: FSharpExpr, env: Env, mayWait: bool) : string * Frame =
+        match e with
+        | TypeLambda(_, y) -> x.Lambda(y, env, mayWait)
+        | _ ->
         let f = Frame mayWait
         let n = x.Arity e.Type
         let rec go e i (env: Env) (ps: string list) (front: string) =
@@ -1027,15 +1032,18 @@ type Part(script: Script) =
         let finish (body: string) =
             let temps = if f.Temps.Count = 0 then "" else $"let {(commas f.Temps)}; "
             (if f.Waits then "async " else "") + $"(s, p, e) => {{ {get}{temps}{body} }}"
+        // (a function whose parameter could be anything)
+        let used = h.Type
+        let h = match h with Application(f, _, []) -> f | h -> h
         match h with
         | Lambda(v, body) -> finish (x.Block(body, (if kind v.FullType = 'U' then env else env.With(v, "e", Moves)), Drop))
         | _ ->
-            let t = strip h.Type
+            let t = strip used
             match kind t with
             | 'U' -> finish (x.Block(h, env, Drop))
             | 'F' when x.Arity t = 1 && kind t.GenericArguments[1] = 'U' ->
                 let takes = kind t.GenericArguments[0]
-                if event <> "prop" && takes <> 'U' && nameOf t.GenericArguments[0] <> "Lyn.LynEvent" then
+                if event <> "prop" && takes <> 'U' && not (List.contains (nameOf t.GenericArguments[0]) [ "Lyn.LynEvent"; "System.Object" ]) then
                     no h.Range $"A handler gets the event, and this function takes {show t.GenericArguments[0]}: write fun _ -> ... and call it there"
                 let arg = if takes = 'U' then "" else "e"
                 match h with

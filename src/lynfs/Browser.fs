@@ -760,6 +760,7 @@ type Island(job: Job, m: Member, plan: Plan) =
                         events.Add $"{{ el: {x.Element element}, event: {js (str n)}, fn: {code} }}")
             | Writes("Put", id, [ v ]) when holds v ->
                 attempt x (fun () -> x.Slot(id, "SCIJDME".IndexOf(kind v.Type) >= 0, (fun env -> x.Shown(v, env))))
+            | Writes(("Attr" | "Put" | "Html"), _, l) -> x.Effect(List.last l)
             | Writes("Comp", id, [ _; Lambda(_, call) ]) when holds call -> attempt x (fun () -> x.Nested(id, call, None))
             | Writes("Keyed", id, [ _; k; Lambda(_, call) ]) when holds call || holds k -> attempt x (fun () -> x.Nested(id, call, Some k))
             | _ -> ()
@@ -791,8 +792,15 @@ type Island(job: Job, m: Member, plan: Plan) =
                     let code = x.Arrow(fun env -> x.Ex(a, env))
                     page.Add $"{{ kind: {js f.DisplayNameCore}, fn: (s, p) => {code} }}")
         | e ->
+            let follows = x.Stateful(e, env0)
             visit (fun y ->
                 match y with
+                | ValueSet(v, _) when follows && v.IsMutable ->
+                    job.Errors.Add(home.Error(y.Range, $"{v.DisplayName} is changed while the page is drawn, and that follows state: write it as one expression, such as let {v.DisplayName} = List.sum numbers"))
+                    false
+                | Call(None, f, _, _, _) when (fullName f).StartsWith "Lyn.Browser." ->
+                    job.Errors.Add(home.Error(y.Range, $"Browser.{f.DisplayNameCore} belongs in a handler: here the page is being drawn, on the server"))
+                    false
                 | Call(None, f, _, _, Value v :: _) when fullName f = "Lyn.Functions.op_ColonEquals" ->
                     job.Errors.Add(home.Error(y.Range, $"State changes in handlers only: here the page is being drawn, and {v.DisplayName} <- ... would draw it again without end"))
                     false

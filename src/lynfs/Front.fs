@@ -439,10 +439,20 @@ type Emitter(u: Unit1, index: Index, plan: Plan option) =
 
     /// Pieces of the source, on lines of their own that begin at or behind a column.
     member e.Block(pieces: Piece list, a: int, b: int, column: int) =
-        let m = least a b
-        let shift = max 0 (column - m)
         let first = (let mutable i = a in (while i < b && Char.IsWhiteSpace src.Text[i] do i <- i + 1); i)
-        out.Line(src.Column first - 1 + shift, src, first)
+        // onClick={fun _ ->            what follows such a line may begin further to the left than it does; F# wants
+        //     quantity <- 1            the first line in front of it then
+        // }
+        let at = src.Column first - 1
+        let line = src.Text.IndexOf('\n', first, b - first)
+        let rest = if line < 0 then Int32.MaxValue else least line b
+        let at =
+            if rest >= at then at
+            else
+                let opens = regex(@"\G(fun|function|if|for|match|while|try|seq|async|task)\b|\G[\[({]").IsMatch(src.Text, first)
+                if opens then rest - 1 else rest
+        let shift = max 0 (column - min at rest)
+        out.Line(at + shift, src, first)
         e.Pieces(Scan.cut pieces first b, shift)
 
     member e.Hole(h: Hole, column: int, before: string, after: string) =

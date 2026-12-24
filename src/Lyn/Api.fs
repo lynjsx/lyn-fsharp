@@ -195,7 +195,7 @@ module Functions =
     /// A value that is loaded anew when somebody tells the channel: `let orders = live "orders" (listOrders ())`.
     let live (_channel: string) (value: 'T) : 'T = value
 
-    /// An address that the browser asks, and that the page follows: `let weather = call<Weather> $"/api/weather?city={city}"`.
+    /// An address that the browser asks when the page is there, and again at run(), with what state is then: `let weather = call<Weather> $"/api/weather?city={city}"`.
     let call<'T> (_url: string) : LynCall<'T> = LynCall<'T>()
 
     /// The same, but it asks only at run() or send(), and with this method: `let save = callOn<Saved> "POST" "/api/notes"`.
