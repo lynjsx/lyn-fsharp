@@ -4,10 +4,10 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
-using Lyn.Json;
-using Lyn.Util;
+using LynServer.Json;
+using LynServer.Util;
 
-namespace Lyn.Studio;
+namespace LynServer.Studio;
 
 /// <summary>
 /// What Lyn Studio keeps itself so that its Activity tab has something to show: the last mails, and the last run of each

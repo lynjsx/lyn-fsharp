@@ -2,12 +2,12 @@ using System.Collections;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using Lyn.Db;
-using Lyn.Env;
-using Lyn.Events;
-using Lyn.Queue;
+using LynServer.Db;
+using LynServer.Env;
+using LynServer.Events;
+using LynServer.Queue;
 
-namespace Lyn.Runtime;
+namespace LynServer.Runtime;
 
 /// <summary>
 /// Base class extended by every compiled .lynfs file, providing idiomatic C# SSR helpers

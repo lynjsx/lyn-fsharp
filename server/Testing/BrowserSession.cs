@@ -1,10 +1,10 @@
 using System.Diagnostics;
 using System.Text;
-using Lyn.Http;
-using Lyn.Json;
-using Lyn.Runtime;
+using LynServer.Http;
+using LynServer.Json;
+using LynServer.Runtime;
 
-namespace Lyn.Testing;
+namespace LynServer.Testing;
 
 /// <summary>
 /// Fluent headless browser hydration &amp; E2E interaction runner for .lynfs pages.
@@ -160,7 +160,7 @@ process.stdout.write(JSON.stringify({ url: dom.window.location.href, title: dom.
             psi.ArgumentList.Add(cfgFile);
             // Reads both streams while waiting, with a hard limit: a Node child that keeps running (a live poll
             // or timer left open) is killed with its process tree instead of hanging the caller forever
-            var run = Lyn.Util.ChildProcess.Run(psi, null, TimeSpan.FromSeconds(TimeoutSeconds));
+            var run = LynServer.Util.ChildProcess.Run(psi, null, TimeSpan.FromSeconds(TimeoutSeconds));
             string stdout = run.Stdout;
             string stderr = run.Stderr;
             if (run.ExitCode != 0)

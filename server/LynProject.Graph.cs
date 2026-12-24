@@ -1,8 +1,8 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using Lyn.Compiler;
+using LynServer.Compiler;
 
-namespace Lyn;
+namespace LynServer;
 
 public sealed partial class LynProject
 {

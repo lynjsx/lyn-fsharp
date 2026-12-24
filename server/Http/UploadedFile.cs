@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Lyn.Http;
+namespace LynServer.Http;
 
 /// <summary>
 /// Multipart uploaded file with magic-byte MIME detection, HTML/SVG/XML blocking by default,

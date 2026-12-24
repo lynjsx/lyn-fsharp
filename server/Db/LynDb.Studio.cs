@@ -4,10 +4,10 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using Lyn.Json;
-using Lyn.Util;
+using LynServer.Json;
+using LynServer.Util;
 
-namespace Lyn.Db;
+namespace LynServer.Db;
 
 /// <summary>What Lyn Studio needs of the database: the statements of a request, tables with any name, their columns and
 /// rows, and SQL a developer typed.</summary>

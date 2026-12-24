@@ -1,8 +1,8 @@
 using System.Reflection;
-using Lyn.Http;
-using Lyn.Runtime;
+using LynServer.Http;
+using LynServer.Runtime;
 
-namespace Lyn.Integration;
+namespace LynServer.Integration;
 
 /// <summary>
 /// Zero-NuGet-dependency ASP.NET Core (Minimal APIs, MVC, Razor Pages) bridge using reflection.

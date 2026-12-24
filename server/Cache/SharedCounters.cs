@@ -1,7 +1,7 @@
 using System.Globalization;
-using Lyn.Http;
+using LynServer.Http;
 
-namespace Lyn.Cache;
+namespace LynServer.Cache;
 
 /// <summary>
 /// Counts that must hold across processes (rate limits, console logins, service signatures), kept in the configured

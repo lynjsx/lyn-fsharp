@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
-using Lyn.Json;
-using Lyn.Runtime;
+using LynServer.Json;
+using LynServer.Runtime;
 
-namespace Lyn.Queue;
+namespace LynServer.Queue;
 
 /// <summary>
 /// Durable zero-dependency Job Queue with priority, delayed jobs, uniqueKey deduplication,
@@ -63,14 +63,14 @@ public static class LynQueue
             _storageDir = storageDir;
             if (!string.IsNullOrEmpty(_storageDir))
             {
-                Lyn.Util.PrivateFiles.EnsureDir(_storageDir); // 0700: job payloads may be private
+                LynServer.Util.PrivateFiles.EnsureDir(_storageDir); // 0700: job payloads may be private
                 lock (_lock) RefreshAll();
             }
         }
 
         // Several processes may share a storage directory (web and worker): whoever claims or adds a job holds its lock
         private IDisposable? LockStorage() =>
-            string.IsNullOrEmpty(_storageDir) ? null : Lyn.Util.PrivateFiles.Lock(Path.Combine(_storageDir, ".lock"), TimeSpan.FromSeconds(30));
+            string.IsNullOrEmpty(_storageDir) ? null : LynServer.Util.PrivateFiles.Lock(Path.Combine(_storageDir, ".lock"), TimeSpan.FromSeconds(30));
 
         public void Define(string name, int maxAttempts, Func<Dictionary<string, object?>, JobContext, object?> handler)
         {
@@ -168,7 +168,7 @@ public static class LynQueue
                 if (rec is null) return null;
                 id = rec["id"]!.ToString()!;
                 string name = rec["name"]?.ToString() ?? "";
-                if (!_handlers.TryGetValue(name, out spec) && name == Lyn.Mail.LynMail.QueueJob) spec = new HandlerSpec(Lyn.Mail.LynMail.SendQueued, 3);
+                if (!_handlers.TryGetValue(name, out spec) && name == LynServer.Mail.LynMail.QueueJob) spec = new HandlerSpec(LynServer.Mail.LynMail.SendQueued, 3);
                 rec["status"] = "running";
                 rec["attempts"] = Convert.ToInt32(rec["attempts"] ?? 0) + 1;
                 rec["message"] = "Running";
@@ -221,7 +221,7 @@ public static class LynQueue
                 // tunnel or the network brings other visitors. HttpError and ValidationError are written for them.
                 string shown = ex is LynErrors.HttpError or LynErrors.ValidationError ? ex.Message : "The job failed";
                 if (shown != ex.Message)
-                    Console.Error.WriteLine($"[lyn] job {id} ({Lyn.Http.LynResponse.LogSafe(rec["name"]?.ToString(), 100)}) failed: {Lyn.Http.LynResponse.LogBlock(ex.ToString())}");
+                    Console.Error.WriteLine($"[lyn] job {id} ({LynServer.Http.LynResponse.LogSafe(rec["name"]?.ToString(), 100)}) failed: {LynServer.Http.LynResponse.LogBlock(ex.ToString())}");
                 lock (_lock)
                 {
                     int attempts = Convert.ToInt32(rec["attempts"] ?? 1);
@@ -528,7 +528,7 @@ public static class LynQueue
             {
                 string id = rec["id"]!.ToString()!;
                 string file = Path.Combine(_storageDir, id + ".json");
-                Lyn.Util.PrivateFiles.ReplaceAllText(file, LynJson.Stringify(rec));
+                LynServer.Util.PrivateFiles.ReplaceAllText(file, LynJson.Stringify(rec));
                 var info = new FileInfo(file);
                 _seen[id] = (info.LastWriteTimeUtc, info.Length);
                 _unwritten.Remove(id);

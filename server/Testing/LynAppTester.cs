@@ -1,8 +1,8 @@
 using System.Text;
-using Lyn.Http;
-using Lyn.Json;
+using LynServer.Http;
+using LynServer.Json;
 
-namespace Lyn.Testing;
+namespace LynServer.Testing;
 
 /// <summary>
 /// Fluent in-process HTTP / RPC / Multipart / Studio / Admin tester for Lyn F# apps (zero server socket needed).

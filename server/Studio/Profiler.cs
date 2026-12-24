@@ -3,13 +3,13 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
-using Lyn.Compiler;
-using Lyn.Db;
-using Lyn.Http;
-using Lyn.Json;
-using Lyn.Runtime;
+using LynServer.Compiler;
+using LynServer.Db;
+using LynServer.Http;
+using LynServer.Json;
+using LynServer.Runtime;
 
-namespace Lyn.Studio;
+namespace LynServer.Studio;
 
 /// <summary>
 /// The last 80 requests for Lyn Studio's profiler: route, params, headers, active user, response, SQL statements and

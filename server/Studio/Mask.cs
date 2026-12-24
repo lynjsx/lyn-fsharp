@@ -1,8 +1,8 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using Lyn.Env;
+using LynServer.Env;
 
-namespace Lyn.Studio;
+namespace LynServer.Studio;
 
 /// <summary>
 /// Takes secrets out of what Lyn Studio and the Admin Console show or keep of an error: a driver's message can repeat the

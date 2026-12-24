@@ -1,4 +1,4 @@
-namespace Lyn.Runtime;
+namespace LynServer.Runtime;
 
 /// <summary>
 /// Semantic z-index layer manager with SSR + browser parity (__pe.cs.zIndex / zIndexNext / zIndexRelease).

@@ -1,9 +1,9 @@
 using System.Text;
-using Lyn.Compiler;
-using Lyn.Http;
-using Lyn.Runtime;
+using LynServer.Compiler;
+using LynServer.Http;
+using LynServer.Runtime;
 
-namespace Lyn.Studio;
+namespace LynServer.Studio;
 
 /// <summary>The attributes of pages, endpoints and server functions as Studio and the Admin Console show them.</summary>
 internal static class Attributes

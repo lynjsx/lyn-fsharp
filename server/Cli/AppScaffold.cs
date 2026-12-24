@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
-using Lyn.Json;
-using Lyn.Ui;
+using LynServer.Json;
+using LynServer.Ui;
 
-namespace Lyn.Cli;
+namespace LynServer.Cli;
 
 /// <summary>The files of <c>lynfs new</c>: the standard layout every Lyn port shares (docs/project-structure.md).</summary>
 internal static class AppScaffold
@@ -84,7 +84,7 @@ internal static class AppScaffold
 
             """);
         yield return ("app/LynStartup.cs", """
-            using Lyn.Http;
+            using LynServer.Http;
 
             /// <summary>Runs once when the app starts (lyn.json's "bootstrap"): sessions, middleware, the database, jobs.</summary>
             public static class LynStartup
@@ -140,7 +140,7 @@ internal static class AppScaffold
 
                 """);
             yield return ("database/migrations/M20260101000000_create_items.cs", """
-                using Lyn.Db;
+                using LynServer.Db;
 
                 /// <summary>Run with `lynfs migrate`, undone with `lynfs migrate:rollback`.</summary>
                 public sealed class M20260101000000_create_items : LynDb.IMigration

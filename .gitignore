@@ -6,3 +6,4 @@ storage/
 *.sqlite
 *.sqlite-*
 .DS_Store
+bin/lynfs-*

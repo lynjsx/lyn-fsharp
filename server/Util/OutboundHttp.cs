@@ -1,7 +1,7 @@
 using System.Net.Http;
 using System.Net.Sockets;
 
-namespace Lyn.Util;
+namespace LynServer.Util;
 
 /// <summary>
 /// Outbound connections made by the framework itself (service mesh, mail API, S3, Mercure, SMTP, Redis):

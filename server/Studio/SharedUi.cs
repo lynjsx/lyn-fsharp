@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
 using System.Text;
 using System.Text.RegularExpressions;
-using Lyn.Json;
+using LynServer.Json;
 
-namespace Lyn.Studio;
+namespace LynServer.Studio;
 
 /// <summary>
 /// Lyn Studio's and the Admin Console's pages: the same files in every Lyn port (lyn-php's <c>src/Dev/ui/</c>), kept
@@ -17,7 +17,7 @@ internal static class SharedUi
     private static readonly ConcurrentDictionary<string, string> Files = new(StringComparer.Ordinal);
 
     /// <summary>A shared file as it is: studio.html, studio-graph.js, admin.html, admin-login.html or admin-forbidden.html.</summary>
-    public static string File(string name) => Files.GetOrAdd(name, n => Resource("Lyn.Studio.Ui." + n));
+    public static string File(string name) => Files.GetOrAdd(name, n => Resource("LynServer.Studio.Ui." + n));
 
     internal static string Resource(string name)
     {

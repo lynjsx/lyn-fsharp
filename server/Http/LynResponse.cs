@@ -1,7 +1,7 @@
 using System.Text;
-using Lyn.Json;
+using LynServer.Json;
 
-namespace Lyn.Http;
+namespace LynServer.Http;
 
 /// <summary>
 /// Framework-agnostic HTTP response with JSON/HTML/Text/Redirect helpers, multi-Set-Cookie support, and CRLF header sanitization.
@@ -175,7 +175,7 @@ public sealed class LynResponse
 
     /// <summary>
     /// Sends the browser to <paramref name="location"/>, wherever that is: unlike Page.redirect it doesn't check the site. For
-    /// an address that came with the request use <see cref="Lyn.Runtime.Page.SanitizeLocalPath"/> first.
+    /// an address that came with the request use <see cref="LynServer.Runtime.Page.SanitizeLocalPath"/> first.
     /// </summary>
     public static LynResponse Redirect(string location, int status = 302)
     {

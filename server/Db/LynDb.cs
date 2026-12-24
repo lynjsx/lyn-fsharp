@@ -5,11 +5,11 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using Lyn.Json;
-using Lyn.Runtime;
-using Lyn.Util;
+using LynServer.Json;
+using LynServer.Runtime;
+using LynServer.Util;
 
-namespace Lyn.Db;
+namespace LynServer.Db;
 
 /// <summary>
 /// Zero-dependency database layer supporting hardened SQLite3 + pluggable ADO.NET DbConnection

@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace Lyn.Env;
+namespace LynServer.Env;
 
 /// <summary>
 /// Zero-dependency .env file loader and typed environment getter.

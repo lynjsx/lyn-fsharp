@@ -1,4 +1,4 @@
-namespace Lyn.Compiler;
+namespace LynServer.Compiler;
 
 /// <summary>What the compiler found in a source file: components, functions and what is declared about them.</summary>
 public static class Analyzer

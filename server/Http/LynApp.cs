@@ -3,14 +3,14 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
-using Lyn.Admin;
-using Lyn.Auth;
-using Lyn.Json;
-using Lyn.Runtime;
-using Lyn.Service;
-using Lyn.Studio;
+using LynServer.Admin;
+using LynServer.Auth;
+using LynServer.Json;
+using LynServer.Runtime;
+using LynServer.Service;
+using LynServer.Studio;
 
-namespace Lyn.Http;
+namespace LynServer.Http;
 
 /// <summary>
 /// Full-stack Lyn F# HTTP Application handling pages, RPCs, live() SSE/ETag, Studio, Admin Console, uploads, and middleware.
@@ -115,7 +115,7 @@ public sealed class LynApp
     /// <summary>A server serves this app from now on: see <see cref="Activity.ServerStarts"/>.</summary>
     internal void ServerStarts()
     {
-        if (StudioOn && Interlocked.Exchange(ref _served, 1) == 0) Lyn.Studio.Activity.ServerStarts(Config.CacheDir);
+        if (StudioOn && Interlocked.Exchange(ref _served, 1) == 0) LynServer.Studio.Activity.ServerStarts(Config.CacheDir);
     }
 
     private int _databaseChecked;
@@ -126,22 +126,22 @@ public sealed class LynApp
     /// </summary>
     private void ConnectProjectDatabase()
     {
-        if (Interlocked.Exchange(ref _databaseChecked, 1) != 0 || Config.Database is not { } file || Lyn.Db.LynDb.HasConnection()) return;
-        if (!Lyn.Db.LynDb.SqliteAvailable())
+        if (Interlocked.Exchange(ref _databaseChecked, 1) != 0 || Config.Database is not { } file || LynServer.Db.LynDb.HasConnection()) return;
+        if (!LynServer.Db.LynDb.SqliteAvailable())
         {
             Console.Error.WriteLine("[lyn] lyn.json names a \"database\", but the sqlite3 program isn't installed: no database is connected (install it, or connect one with LynDb.ConnectAdo in the startup class)");
             return;
         }
-        Lyn.Db.LynDb.Register(() =>
+        LynServer.Db.LynDb.Register(() =>
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            return new Lyn.Db.LynDb.Conn(file, false, null);
-        }, "default", Lyn.Db.LynDb.SqlDialect.Sqlite);
+            return new LynServer.Db.LynDb.Conn(file, false, null);
+        }, "default", LynServer.Db.LynDb.SqlDialect.Sqlite);
     }
 
     /// <summary>
-    /// Runs the project's startup class: the public static Configure(LynApp app) of the class lyn.json "bootstrap"
-    /// names (default LynStartup), in the project's app/**/*.cs. lynfs serve calls it once, before the first request,
+    /// Runs the project's startup module: the function configure (app: LynApp) of the module lyn.json "bootstrap"
+    /// names (default AppSetup), in the project's app/**/*.fs. lynfs serve calls it once, before the first request,
     /// so session middleware, LynAuth users and gates, LiveHub.Allow and storage disks are set up as they would be in
     /// a Program.cs. Returns whether there was one. A "bootstrap" naming no such class is an error.
     /// </summary>
@@ -155,16 +155,16 @@ public sealed class LynApp
     private bool RunStartupClass()
     {
         string? named = string.IsNullOrWhiteSpace(Config.Bootstrap) ? null : Config.Bootstrap.Trim();
-        string cls = named is null ? "LynStartup"
-            : named.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) ? Path.GetFileNameWithoutExtension(named) : named;
+        string cls = named is null ? "AppSetup"
+            : named.EndsWith(".fs", StringComparison.OrdinalIgnoreCase) ? Path.GetFileNameWithoutExtension(named) : named;
         Type? type = Project.FindCompiledType(cls);
-        var configure = type?.GetMethod("Configure", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static,
+        var configure = type?.GetMethod("configure", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static,
             null, new[] { typeof(LynApp) }, null);
         if (configure is null)
         {
             if (named is null) return false;
             throw new InvalidOperationException(
-                $"lyn.json \"bootstrap\": \"{named}\" names no class {cls} with a public static void Configure(LynApp app) in app/");
+                $"lyn.json \"bootstrap\": \"{named}\" names no module {cls} with a function configure (app: LynApp) in app/");
         }
         try { configure.Invoke(null, new object?[] { this }); }
         catch (System.Reflection.TargetInvocationException tie) when (tie.InnerException is not null)
@@ -293,10 +293,11 @@ public sealed class LynApp
     {
         var sw = Stopwatch.StartNew();
         ConnectProjectDatabase();
+        Session.Begin(req);
         req.HotReload = IsDeveloper(req);
         bool recorded = StudioOn && !IsStudio(req.Path) && !req.Path.StartsWith("/_lyn/admin", StringComparison.Ordinal)
             && !req.Path.StartsWith("/_lyn/assets", StringComparison.Ordinal) && req.Path != "/_lyn/hmr";
-        if (recorded) Lyn.Db.LynDb.RecordQueries((req.Trace = new Profiler.Details()).Queries);
+        if (recorded) LynServer.Db.LynDb.RecordQueries((req.Trace = new Profiler.Details()).Queries);
         // Answered before the project builds: a file with a mistake has to reach the page as a change
         bool hotReload = req.Path == "/_lyn/hmr" && req.HotReload;
 
@@ -336,6 +337,8 @@ public sealed class LynApp
             res = HandleError(err, req);
         }
 
+        if (res is not null) Session.Apply(res);
+
         // Who signs in or out while acting as another user has chosen their own account again
         if (req.Impersonated is not null && !IsStudio(req.Path) && res is not null && Impersonation.ChangesSession(res)) res = Impersonation.End(req, res);
 
@@ -350,7 +353,7 @@ public sealed class LynApp
         sw.Stop();
         if (recorded)
         {
-            Lyn.Db.LynDb.RecordQueries(null);
+            LynServer.Db.LynDb.RecordQueries(null);
             Profiler.Record(req, res, sw.Elapsed.TotalMilliseconds, req.Trace!, Project.ServerRegistry);
         }
         return res;

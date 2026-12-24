@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
 
-namespace Lyn.Http;
+namespace LynServer.Http;
 
 /// <summary>
 /// Whether a request comes from this computer, for what only the developer may use: Lyn Studio, hot reload, the Admin

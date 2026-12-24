@@ -1,16 +1,16 @@
 using System.Globalization;
 using System.Text;
-using Lyn.Compiler;
-using Lyn.Env;
-using Lyn.Http;
-using Lyn.Json;
-using Lyn.Queue;
-using Lyn.Schedule;
-using Lyn.Service;
-using Lyn.Ui;
+using LynServer.Compiler;
+using LynServer.Env;
+using LynServer.Http;
+using LynServer.Json;
+using LynServer.Queue;
+using LynServer.Schedule;
+using LynServer.Service;
+using LynServer.Ui;
 using Re = System.Text.RegularExpressions.Regex;
 
-namespace Lyn.Cli;
+namespace LynServer.Cli;
 
 /// <summary>
 /// Full-stack Lyn F# CLI (`lynfs`): new, serve, check, list, compile, cache, clear, make,
@@ -147,7 +147,7 @@ public static class LynCli
         {
             cfg.Dev = false;
             cfg.Studio = false;
-            if (!Lyn.Auth.LynAuth.HasSecret())
+            if (!LynServer.Auth.LynAuth.HasSecret())
                 stderr.WriteLine("WARNING: neither APP_KEY nor LYN_APP_SECRET is set: signing or reading sessions will fail in production.");
         }
         if (serviceOnly) cfg.ServiceOnly = true;
@@ -183,7 +183,7 @@ public static class LynCli
             else if (splitSpec == "*") stdout.WriteLine("  --split: the app has no [Service(\"...\")] functions; running as one process.");
             stdout.WriteLine("  Split services: " + LynJson.Stringify(LynService.Services()));
         }
-        using var stopChildren = new DisposeAction(() => { foreach (var c in children) Lyn.Util.ChildProcess.Kill(c); });
+        using var stopChildren = new DisposeAction(() => { foreach (var c in children) LynServer.Util.ChildProcess.Kill(c); });
 
         bool startupRan;
         try
@@ -323,7 +323,7 @@ public static class LynCli
                     psi.UseShellExecute = false;
                     psi.RedirectStandardOutput = true;
                     psi.RedirectStandardError = true;
-                    var proc = Lyn.Util.ChildProcess.Start(psi);
+                    var proc = LynServer.Util.ChildProcess.Start(psi);
                     started.Add(proc);
                     string prefix = $"[{name}] ";
                     proc.OutputDataReceived += (_, e) => { if (e.Data is not null) Console.Out.WriteLine(prefix + e.Data); };
@@ -340,7 +340,7 @@ public static class LynCli
         }
         catch
         {
-            foreach (var p in started) Lyn.Util.ChildProcess.Kill(p);
+            foreach (var p in started) LynServer.Util.ChildProcess.Kill(p);
             throw;
         }
         return started;
@@ -604,7 +604,7 @@ public static class LynCli
         var fields = ParseFields(flags);
         if (fields.Count == 0) fields = CrudScaffold.ParseFields("title:string");
         stdout.WriteLine("Created " + WriteNew(Path.Combine(cfg.NewCodeDir(), "Models", cls + ".cs"), $$"""
-            using Lyn.Db;
+            using LynServer.Db;
 
             /// <summary>The {{table}} table: {{cls}}.Model.All(), .Find(id), .Create(dict), .Update(id, dict), .Delete(id).</summary>
             public static class {{cls}}
@@ -628,7 +628,7 @@ public static class LynCli
         var cfg = AppConfig(pos);
         stdout.WriteLine("Created " + WriteNew(Path.Combine(cfg.NewCodeDir(), "Jobs", cls + ".cs"), $$"""
             using System.Collections.Generic;
-            using Lyn.Queue;
+            using LynServer.Queue;
 
             /// <summary>
             /// The "{{snake}}" job. Call {{cls}}.Define() in LynStartup.Configure; queue one with
@@ -680,12 +680,12 @@ public static class LynCli
         var app = LoadApp(dir, stderr);
         if (app is null) return 1;
         using var project = app.Project;
-        if (!Lyn.Db.LynDb.HasConnection())
+        if (!LynServer.Db.LynDb.HasConnection())
         {
             stderr.WriteLine("No database: set \"database\" in lyn.json (\"database/app.sqlite\"), or connect one in LynStartup.Configure");
             return 1;
         }
-        var migrator = new Lyn.Db.LynDb.Migrator().AddFrom(project);
+        var migrator = new LynServer.Db.LynDb.Migrator().AddFrom(project);
         switch (what)
         {
             case "up":
@@ -753,7 +753,7 @@ public static class LynCli
         var app = LoadApp(dir, stderr);
         if (app is null) return 1;
         using var project = app.Project;
-        Lyn.Studio.Activity.WorkerStarts(app.Config.CacheDir);
+        LynServer.Studio.Activity.WorkerStarts(app.Config.CacheDir);
         bool once = flags.ContainsKey("once");
         bool stopWhenEmpty = once || flags.ContainsKey("stop-when-empty");
         int maxJobs = once ? 1 : IntFlag(flags, "max-jobs", 0);
@@ -826,7 +826,7 @@ public static class LynCli
         var app = LoadApp(dir, stderr);
         if (app is null) return 1;
         using var project = app.Project;
-        Lyn.Studio.Activity.WorkerStarts(app.Config.CacheDir);
+        LynServer.Studio.Activity.WorkerStarts(app.Config.CacheDir);
         return RunDueOnce(stdout, DateTimeOffset.UtcNow);
     }
 
@@ -835,16 +835,16 @@ public static class LynCli
         LynApp? app = null;
         try
         {
-            return Lyn.Studio.StudioActivity.RunOne(file, dir, () =>
+            return LynServer.Studio.StudioActivity.RunOne(file, dir, () =>
             {
                 var why = new StringWriter();
                 app = LoadApp(dir, why);
                 if (app is null)
                 {
                     stderr.Write(why);
-                    return Lyn.Studio.Mask.Message(why.ToString().Trim());
+                    return LynServer.Studio.Mask.Message(why.ToString().Trim());
                 }
-                Lyn.Studio.Activity.WorkerStarts(app.Config.CacheDir);
+                LynServer.Studio.Activity.WorkerStarts(app.Config.CacheDir);
                 return null;
             });
         }
@@ -869,7 +869,7 @@ public static class LynCli
         var app = LoadApp(dir, stderr);
         if (app is null) return 1;
         using var project = app.Project;
-        Lyn.Studio.Activity.WorkerStarts(app.Config.CacheDir);
+        LynServer.Studio.Activity.WorkerStarts(app.Config.CacheDir);
         if (flags.ContainsKey("once")) return RunDueOnce(stdout, DateTimeOffset.UtcNow);
         using var stop = new CancellationTokenSource();
         ConsoleCancelEventHandler onCancel = (_, e) => { e.Cancel = true; stop.Cancel(); };

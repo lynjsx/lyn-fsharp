@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
-using Lyn.Env;
-using Lyn.Json;
+using LynServer.Env;
+using LynServer.Json;
 
-namespace Lyn;
+namespace LynServer;
 
 /// <summary>
 /// Application configuration loaded from lyn.json plus dot-path runtime config store.
@@ -283,7 +283,7 @@ public sealed class LynConfig
         foreach (string key in keys.Where(k => k.Length < 40 && !Keys.Contains(k)))
         {
             var (known, edits) = Keys.Select(k => (k, Edits(key.ToLowerInvariant(), k))).MinBy(k => k.Item2);
-            if (edits <= Math.Min(2, (key.Length + 2) / 3)) _misspelled.Add($"\"{Lyn.Http.LynResponse.LogSafe(key)}\" isn't a setting: did you mean \"{known}\"?");
+            if (edits <= Math.Min(2, (key.Length + 2) / 3)) _misspelled.Add($"\"{LynServer.Http.LynResponse.LogSafe(key)}\" isn't a setting: did you mean \"{known}\"?");
         }
     }
 

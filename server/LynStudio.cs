@@ -2,19 +2,19 @@ using System.Collections;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
-using Lyn.Auth;
-using Lyn.Cache;
-using Lyn.Compiler;
-using Lyn.Db;
-using Lyn.Env;
-using Lyn.Http;
-using Lyn.Json;
-using Lyn.Queue;
-using Lyn.Service;
-using Lyn.Studio;
-using Lyn.Ui;
+using LynServer.Auth;
+using LynServer.Cache;
+using LynServer.Compiler;
+using LynServer.Db;
+using LynServer.Env;
+using LynServer.Http;
+using LynServer.Json;
+using LynServer.Queue;
+using LynServer.Service;
+using LynServer.Studio;
+using LynServer.Ui;
 
-namespace Lyn;
+namespace LynServer;
 
 /// <summary>
 /// Lyn Studio at <c>/_lyn/studio</c>: the page every Lyn port serves and the API behind it, which reads the project and can

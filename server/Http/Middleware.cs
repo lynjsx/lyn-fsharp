@@ -1,4 +1,4 @@
-namespace Lyn.Http;
+namespace LynServer.Http;
 
 public delegate LynResponse LynMiddleware(LynRequest req, Func<LynRequest, LynResponse> next);
 

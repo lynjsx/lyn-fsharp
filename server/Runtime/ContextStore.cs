@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace Lyn.Runtime;
+namespace LynServer.Runtime;
 
 /// <summary>
 /// Request-wide shared context() store with global policy definitions (serverOnly, allow, guard, strict).

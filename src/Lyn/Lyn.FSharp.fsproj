@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>Lyn.FSharp</AssemblyName>
+    <Version>0.1.0</Version>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- The F# library of the SDK that is here: nothing is downloaded -->
+    <DisableImplicitFSharpCoreReference>true</DisableImplicitFSharpCoreReference>
+    <DisableImplicitSystemValueTupleReference>true</DisableImplicitSystemValueTupleReference>
+    <FSharpFolder>$(NetCoreRoot)/sdk/$(NETCoreSdkVersion)/FSharp</FSharpFolder>
+    <FSharpFolder Condition="!Exists('$(FSharpFolder)/FSharp.Core.dll')">$(MSBuildToolsPath)/FSharp</FSharpFolder>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="lynfs" />
+    <Compile Include="Values.fs" />
+    <Compile Include="Html.fs" />
+    <Compile Include="Api.fs" />
+    <ProjectReference Include="../../server/Lyn.Server.csproj" />
+    <Reference Include="FSharp.Core"><HintPath>$(FSharpFolder)/FSharp.Core.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

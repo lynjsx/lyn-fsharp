@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
-namespace Lyn.Json;
+namespace LynServer.Json;
 
 /// <summary>
 /// Clean JSON serialization &amp; deserialization returning native C# dictionaries and lists (never raw JsonElement).

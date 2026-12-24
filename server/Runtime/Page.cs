@@ -1,4 +1,4 @@
-namespace Lyn.Runtime;
+namespace LynServer.Runtime;
 
 /// <summary>
 /// Request-scoped reactive Page metadata helper (title, meta, head, path, status, headers, redirect).

@@ -1,4 +1,4 @@
-namespace Lyn.Runtime;
+namespace LynServer.Runtime;
 
 /// <summary>
 /// Server-side representation of a reactive call() wrapper (mirrors browser call.js state slots).

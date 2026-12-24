@@ -6,16 +6,16 @@ using System.Net;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
-using Lyn.Auth;
-using Lyn.Compiler;
-using Lyn.Db;
-using Lyn.Env;
-using Lyn.Http;
-using Lyn.Json;
-using Lyn.Runtime;
-using Lyn.Studio;
+using LynServer.Auth;
+using LynServer.Compiler;
+using LynServer.Db;
+using LynServer.Env;
+using LynServer.Http;
+using LynServer.Json;
+using LynServer.Runtime;
+using LynServer.Studio;
 
-namespace Lyn.Admin;
+namespace LynServer.Admin;
 
 /// <summary>
 /// Application Admin Console mounted at /_lyn/admin.

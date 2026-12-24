@@ -1,10 +1,10 @@
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
-using Lyn.Compiler;
-using Lyn.Json;
+using LynServer.Compiler;
+using LynServer.Json;
 
-namespace Lyn.Ui;
+namespace LynServer.Ui;
 
 /// <summary>
 /// Pre-built UI components and shareable component bundles (<c>lynfs ui:list</c>, <c>ui:add</c>, <c>ui:export</c>,
@@ -40,7 +40,7 @@ public static class UiKit
     public static string? SourceFor(string name)
     {
         if (Find(name) is not { } match) return null;
-        using var stream = typeof(UiKit).Assembly.GetManifestResourceStream($"Lyn.Ui.Components.{match.Name}.lynfs");
+        using var stream = typeof(UiKit).Assembly.GetManifestResourceStream($"LynServer.Ui.Components.{match.Name}.lynfs");
         if (stream is null) return null;
         using var reader = new StreamReader(stream, Encoding.UTF8);
         return reader.ReadToEnd();

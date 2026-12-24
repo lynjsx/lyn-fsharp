@@ -1,12 +1,12 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
-using Lyn.Compiler;
-using Lyn.Json;
-using Lyn.Ui;
-using Lyn.Util;
+using LynServer.Compiler;
+using LynServer.Json;
+using LynServer.Ui;
+using LynServer.Util;
 
-namespace Lyn.Studio;
+namespace LynServer.Studio;
 
 /// <summary>
 /// Runs the demo of a component from the online registry, which is somebody else's code: never in the dev server's own

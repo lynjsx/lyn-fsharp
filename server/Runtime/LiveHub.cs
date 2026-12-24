@@ -1,9 +1,9 @@
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
-using Lyn.Json;
+using LynServer.Json;
 
-namespace Lyn.Runtime;
+namespace LynServer.Runtime;
 
 public interface ILiveTransport
 {
@@ -373,7 +373,7 @@ public sealed class RedisLiveTransport : ILiveTransport
 
     private void SendCommand(params string[] args)
     {
-        using var client = Lyn.Util.OutboundHttp.ConnectTcp(_host, _port);
+        using var client = LynServer.Util.OutboundHttp.ConnectTcp(_host, _port);
         client.ReceiveTimeout = 2000;
         client.SendTimeout = 2000;
         using var stream = client.GetStream();
@@ -425,7 +425,7 @@ public sealed class RedisLiveTransport : ILiveTransport
 /// </summary>
 public sealed class MercureLiveTransport : ILiveTransport
 {
-    private static readonly HttpClient SharedHttp = Lyn.Util.OutboundHttp.Create(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
+    private static readonly HttpClient SharedHttp = LynServer.Util.OutboundHttp.Create(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
     private readonly string _hubUrl;
     private readonly string _publisherJwt;
 

@@ -3,7 +3,7 @@ using System.Runtime.Loader;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Lyn.Compiler;
+namespace LynServer.Compiler;
 
 /// <summary>What the browser needs of a component.</summary>
 public static class JsEmitter
@@ -59,7 +59,12 @@ public interface IHostValues
     bool Coerce(object? raw, Type type, string name, out object? value);
     /// <summary>What the JSON writer writes for a value of the language's own; the value itself when it is none.</summary>
     object? ToJson(object value);
+    /// <summary>The answer of a server function as the browser's code reads it.</summary>
+    object? ToBrowser(object? value);
 }
+
+/// <summary>A value of the library's that wraps one that the server knows.</summary>
+public interface IPlain { object? Plain { get; } }
 
 public static class Host
 {

@@ -1,10 +1,10 @@
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
-using Lyn.Auth;
-using Lyn.Db;
+using LynServer.Auth;
+using LynServer.Db;
 
-namespace Lyn;
+namespace LynServer;
 
 /// <summary>
 /// Granular RBAC &amp; Permission Objects Engine for Lyn F# (.lynfs).

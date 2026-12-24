@@ -1,7 +1,7 @@
 using System.Text;
-using Lyn.Json;
+using LynServer.Json;
 
-namespace Lyn.Http;
+namespace LynServer.Http;
 
 /// <summary>
 /// Framework-agnostic HTTP request supporting query params, headers, cookies, JSON, URL-encoded forms, and RFC 7578 multipart uploads.

@@ -1,8 +1,8 @@
 using System.Text;
-using Lyn.Runtime;
-using Lyn.Studio;
+using LynServer.Runtime;
+using LynServer.Studio;
 
-namespace Lyn.Http;
+namespace LynServer.Http;
 
 /// <summary>
 /// Rich development error page with .lynfs source-mapped stack frames and highlighted code snippets, for the developer at

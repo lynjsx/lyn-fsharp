@@ -1,8 +1,8 @@
 using System.Collections;
 using System.Collections.Concurrent;
-using Lyn.Http;
+using LynServer.Http;
 
-namespace Lyn;
+namespace LynServer;
 
 public sealed class AdminMeta
 {

@@ -4,15 +4,15 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
-using Lyn.Cli;
-using Lyn.Http;
-using Lyn.Json;
-using Lyn.Runtime;
-using Lyn.Schedule;
-using Lyn.Util;
-using HttpError = Lyn.LynErrors.HttpError;
+using LynServer.Cli;
+using LynServer.Http;
+using LynServer.Json;
+using LynServer.Runtime;
+using LynServer.Schedule;
+using LynServer.Util;
+using HttpError = LynServer.LynErrors.HttpError;
 
-namespace Lyn.Studio;
+namespace LynServer.Studio;
 
 /// <summary>
 /// Studio's Activity tab: the live channels, the scheduled tasks with Run now, and the sent mail (docs/studio-api.md of

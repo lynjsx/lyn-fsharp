@@ -3,7 +3,7 @@ using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Text.RegularExpressions;
 
-namespace Lyn.Studio;
+namespace LynServer.Studio;
 
 /// <summary>
 /// What a component from the online registry may use when its demo runs on this computer. .NET has no permissions to take
@@ -68,15 +68,15 @@ internal static class DemoCode
         "System.Runtime.CompilerServices.TaskAwaiter", "System.Runtime.CompilerServices.TaskAwaiter`1",
         "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute",
         // Lyn's own: what the code generated from .lynfs calls
-        "Lyn.Runtime.LynNode", "Lyn.Runtime.Page", "Lyn.Runtime.ZIndex", "Lyn.Runtime.ContextStore", "Lyn.Runtime.MarkupPlace"
+        "LynServer.Runtime.LynNode", "LynServer.Runtime.Page", "LynServer.Runtime.ZIndex", "LynServer.Runtime.ContextStore", "LynServer.Runtime.MarkupPlace"
     };
 
     /// <summary>Types with only these members.</summary>
     private static readonly Dictionary<string, HashSet<string>> Members = new(StringComparer.Ordinal)
     {
         ["System.Type"] = new() { "GetTypeFromHandle", "op_Equality", "op_Inequality", "get_Name", "get_FullName" },
-        ["Lyn.Runtime.ComponentContext"] = new() { "get_Current", "NextIslandId", "RegisterIsland", "get_ContextStore", "get_UsedComponents" },
-        ["Lyn.Runtime.LiveHub"] = new() { "CaptureTrackedChannels" },
+        ["LynServer.Runtime.ComponentContext"] = new() { "get_Current", "NextIslandId", "RegisterIsland", "get_ContextStore", "get_UsedComponents" },
+        ["LynServer.Runtime.LiveHub"] = new() { "CaptureTrackedChannels" },
         ["System.Delegate"] = new() { "Combine", "Remove", "op_Equality", "op_Inequality" },
         ["System.Environment"] = new() { "get_NewLine" },
         ["System.Threading.Tasks.Task"] = new() { "get_CompletedTask", "FromResult", "GetAwaiter", "get_Result", "get_IsCompleted" },
@@ -166,7 +166,7 @@ internal static class DemoCode
                 if (!own.Contains(name)) return $"{type}.{name}";
                 compilers.Add(h);
             }
-            if (type == "Lyn.Runtime.LynBase" ? !Helpers.Contains(name) : Members.TryGetValue(type, out var only) && !only.Contains(name)) return $"{type}.{name}";
+            if (type == "LynServer.Runtime.LynBase" ? !Helpers.Contains(name) : Members.TryGetValue(type, out var only) && !only.Contains(name)) return $"{type}.{name}";
         }
         return compilers.Count == 0 ? null : OutsideCompilersClass(pe, md, compilers);
     }
@@ -193,7 +193,7 @@ internal static class DemoCode
     }
 
     private static bool Known(string type) =>
-        Types.Contains(type) || Regex.IsMatch(type, @"\ASystem\.Runtime\.CompilerServices\.InlineArray\d+`1\z") || CompilersOwn.ContainsKey(type) || Members.ContainsKey(type) || type == "Lyn.Runtime.LynBase" || Namespaces.Contains(type[..Math.Max(0, type.LastIndexOf('.'))])
+        Types.Contains(type) || Regex.IsMatch(type, @"\ASystem\.Runtime\.CompilerServices\.InlineArray\d+`1\z") || CompilersOwn.ContainsKey(type) || Members.ContainsKey(type) || type == "LynServer.Runtime.LynBase" || Namespaces.Contains(type[..Math.Max(0, type.LastIndexOf('.'))])
         || type.StartsWith("System.Func`", StringComparison.Ordinal) || type.StartsWith("System.Action`", StringComparison.Ordinal)
         || type.StartsWith("System.ValueTuple", StringComparison.Ordinal) || type.StartsWith("System.Tuple", StringComparison.Ordinal);
 

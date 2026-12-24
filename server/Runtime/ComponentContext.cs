@@ -1,7 +1,7 @@
 using System.Text;
-using Lyn.Json;
+using LynServer.Json;
 
-namespace Lyn.Runtime;
+namespace LynServer.Runtime;
 
 /// <summary>
 /// Per-request SSR rendering context tracking islands, state scripts, runtime modules, __pe.cs helpers, and user.

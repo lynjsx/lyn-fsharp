@@ -1,13 +1,13 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
-using Lyn.Db;
-using Lyn.Queue;
-using Lyn.Util;
-using Lyn.Env;
-using Activity = Lyn.Studio.Activity;
+using LynServer.Db;
+using LynServer.Queue;
+using LynServer.Util;
+using LynServer.Env;
+using Activity = LynServer.Studio.Activity;
 
-namespace Lyn.Schedule;
+namespace LynServer.Schedule;
 
 /// <summary>
 /// Zero-dependency 5-field Cron Task Scheduler (`lynfs schedule:list|run|work`) with overlap locks.
@@ -146,7 +146,7 @@ public static class LynSchedule
     {
         _timeZone = Zone(id);
         _zoneProblem = _timeZone is null ? $"unknown time zone '{id}'" : null;
-        if (_zoneProblem is not null) Console.Error.WriteLine($"[lyn] the scheduled tasks never run: {Lyn.Http.LynResponse.LogBlock(_zoneProblem)}");
+        if (_zoneProblem is not null) Console.Error.WriteLine($"[lyn] the scheduled tasks never run: {LynServer.Http.LynResponse.LogBlock(_zoneProblem)}");
     }
 
     public static List<ScheduledTask> Tasks() { lock (LockObj) return new List<ScheduledTask>(TaskList); }
@@ -161,7 +161,7 @@ public static class LynSchedule
     private static ScheduledTask Add(ScheduledTask t)
     {
         lock (LockObj) TaskList.Add(t);
-        if (t.Time.Problem is { } problem) Console.Error.WriteLine($"[lyn] the scheduled task '{Lyn.Http.LynResponse.LogBlock(t.Name)}' never runs: {Lyn.Http.LynResponse.LogBlock(problem)}");
+        if (t.Time.Problem is { } problem) Console.Error.WriteLine($"[lyn] the scheduled task '{LynServer.Http.LynResponse.LogBlock(t.Name)}' never runs: {LynServer.Http.LynResponse.LogBlock(problem)}");
         return t;
     }
 
@@ -245,7 +245,7 @@ public static class LynSchedule
         {
             if (t.Problem is not { } problem) continue;
             failed.Add(t.Name);
-            Console.Error.WriteLine($"[lyn] scheduled task '{Lyn.Http.LynResponse.LogBlock(t.Name)}' failed: {Lyn.Http.LynResponse.LogBlock(problem)}");
+            Console.Error.WriteLine($"[lyn] scheduled task '{LynServer.Http.LynResponse.LogBlock(t.Name)}' failed: {LynServer.Http.LynResponse.LogBlock(problem)}");
         }
         foreach (var t in DueTasks(time))
         {
@@ -258,7 +258,7 @@ public static class LynSchedule
             catch (Exception e)
             {
                 failed.Add(t.Name);
-                Console.Error.WriteLine($"[lyn] scheduled task '{t.Name}' failed: {Lyn.Http.LynResponse.LogBlock(e.Message)}");
+                Console.Error.WriteLine($"[lyn] scheduled task '{t.Name}' failed: {LynServer.Http.LynResponse.LogBlock(e.Message)}");
             }
         }
         LastFailures = failed;

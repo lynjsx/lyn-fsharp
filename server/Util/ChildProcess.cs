@@ -2,7 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 
-namespace Lyn.Util;
+namespace LynServer.Util;
 
 /// <summary>
 /// Runs a child binary (sqlite3, node, dotnet csc, scheduled commands) with a hard timeout. A missing or

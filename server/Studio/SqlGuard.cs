@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
-using Lyn.Db;
+using LynServer.Db;
 
-namespace Lyn.Studio;
+namespace LynServer.Studio;
 
 /// <summary>
 /// Keeps Lyn Studio's SQL Runner read-only unless "Allow write queries" is on: one statement that starts as a read, with

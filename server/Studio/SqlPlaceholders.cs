@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Lyn.Studio;
+namespace LynServer.Studio;
 
 /// <summary>
 /// Tells which columns the placeholders of a statement belong to: those a value is stored in or compared with. The profiler hides

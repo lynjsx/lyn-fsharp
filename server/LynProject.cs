@@ -2,11 +2,11 @@ using System.Runtime.CompilerServices;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
-using Lyn.Compiler;
-using Lyn.Json;
-using Lyn.Runtime;
+using LynServer.Compiler;
+using LynServer.Json;
+using LynServer.Runtime;
 
-namespace Lyn;
+namespace LynServer;
 
 /// <summary>
 /// Discovers, compiles (in-process via .NET SDK Roslyn into collectible AssemblyLoadContext),

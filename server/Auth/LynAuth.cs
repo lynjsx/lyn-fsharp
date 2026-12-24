@@ -1,12 +1,12 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
-using Lyn.Db;
-using Lyn.Env;
-using Lyn.Json;
-using Lyn.Runtime;
+using LynServer.Db;
+using LynServer.Env;
+using LynServer.Json;
+using LynServer.Runtime;
 
-namespace Lyn.Auth;
+namespace LynServer.Auth;
 
 public interface ITokenRevocations
 {
@@ -36,7 +36,7 @@ public sealed class FileTokenRevocations : IUserTokenRevocations
     {
         _path = Path.GetFullPath(filePath);
         string? dir = Path.GetDirectoryName(_path);
-        if (!string.IsNullOrEmpty(dir)) Lyn.Util.PrivateFiles.EnsureDir(dir);
+        if (!string.IsNullOrEmpty(dir)) LynServer.Util.PrivateFiles.EnsureDir(dir);
     }
 
     public void Revoke(string jti, long expiresAtUnix)
@@ -52,7 +52,7 @@ public sealed class FileTokenRevocations : IUserTokenRevocations
             try { map = ReadAll(); }
             catch (Exception ex)
             {
-                Console.Error.WriteLine($"[lyn] token revocations can't be read, refusing all tokens: {Lyn.Http.LynResponse.LogSafe(ex.Message)}");
+                Console.Error.WriteLine($"[lyn] token revocations can't be read, refusing all tokens: {LynServer.Http.LynResponse.LogSafe(ex.Message)}");
                 return true;
             }
         }
@@ -75,13 +75,13 @@ public sealed class FileTokenRevocations : IUserTokenRevocations
     {
         lock (_lock)
         {
-            using var held = Lyn.Util.PrivateFiles.Lock(_path + ".lock", TimeSpan.FromSeconds(10));
+            using var held = LynServer.Util.PrivateFiles.Lock(_path + ".lock", TimeSpan.FromSeconds(10));
             var map = ReadAll();
             long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             foreach (var k in map.Where(kv => kv.Value < now && !kv.Key.StartsWith(UserPrefix, StringComparison.Ordinal)).Select(kv => kv.Key).ToList())
                 map.Remove(k);
             change(map);
-            Lyn.Util.PrivateFiles.ReplaceAllText(_path, LynJson.Stringify(map));
+            LynServer.Util.PrivateFiles.ReplaceAllText(_path, LynJson.Stringify(map));
         }
     }
 
@@ -298,7 +298,7 @@ public static class LynAuth
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine("[lyn] password rehash failed: " + Lyn.Http.LynResponse.LogBlock(ex.Message));
+            Console.Error.WriteLine("[lyn] password rehash failed: " + LynServer.Http.LynResponse.LogBlock(ex.Message));
         }
     }
 
@@ -726,13 +726,13 @@ public static class LynAuth
     /// A 302 to the provider's login page, with a new state and PKCE verifier signed into the HttpOnly
     /// <see cref="OAuthStateCookie"/>. The cookie is Secure when the redirect URI is https.
     /// </summary>
-    public static Lyn.Http.LynResponse OAuthRedirect(OAuthProvider provider, bool? secureCookie = null)
+    public static LynServer.Http.LynResponse OAuthRedirect(OAuthProvider provider, bool? secureCookie = null)
     {
         var pkce = GeneratePkce();
         string state = GenerateCsrfToken();
         string cookie = SignToken(OAuthStatePurpose, new Dictionary<string, object?> { ["p"] = provider.Name, ["s"] = state, ["v"] = pkce.Verifier }, 600);
         bool secure = secureCookie ?? provider.RedirectUri.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
-        return Lyn.Http.LynResponse.Redirect(OAuthAuthorizeUrl(provider, state, pkce))
+        return LynServer.Http.LynResponse.Redirect(OAuthAuthorizeUrl(provider, state, pkce))
             .WithCookie(OAuthStateCookie, cookie, 600, secure: secure)
             .WithHeader("Cache-Control", "no-store");
     }
@@ -742,7 +742,7 @@ public static class LynAuth
     /// can't be used again), exchanges the code and PKCE verifier for tokens, and fetches the profile. Throws
     /// InvalidOperationException when the provider sent an error, the state doesn't match or a request fails.
     /// </summary>
-    public static OAuthUser OAuthCallback(OAuthProvider provider, Lyn.Http.LynRequest req)
+    public static OAuthUser OAuthCallback(OAuthProvider provider, LynServer.Http.LynRequest req)
     {
         ThrowOnProviderError(req);
         string? cookie = req.Cookie(OAuthStateCookie);
@@ -816,7 +816,7 @@ public static class LynAuth
         _ => throw new InvalidOperationException("OAuth user profile has no id: sign-in refused")
     };
 
-    private static void ThrowOnProviderError(Lyn.Http.LynRequest req)
+    private static void ThrowOnProviderError(LynServer.Http.LynRequest req)
     {
         string? error = req.Query("error");
         if (!string.IsNullOrEmpty(error))
@@ -861,7 +861,7 @@ public static class LynAuth
         };
     }
 
-    private static readonly HttpClient OAuthHttp = Lyn.Util.OutboundHttp.Create(TimeSpan.FromSeconds(10));
+    private static readonly HttpClient OAuthHttp = LynServer.Util.OutboundHttp.Create(TimeSpan.FromSeconds(10));
 
     private static (int Status, string Body) OAuthSend(HttpMethod method, string url, string? bearer, HttpContent? content)
     {

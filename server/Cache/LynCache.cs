@@ -3,10 +3,10 @@ using System.Globalization;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
-using Lyn.Compiler;
-using Lyn.Json;
+using LynServer.Compiler;
+using LynServer.Json;
 
-namespace Lyn.Cache;
+namespace LynServer.Cache;
 
 /// <summary>
 /// Zero-dependency Cache supporting MemoryStore, FileStore, and pure-C# TCP RESP2 RedisStore.
@@ -119,7 +119,7 @@ public static class LynCache
         public FileStore(string dir)
         {
             _dir = Path.GetFullPath(dir);
-            Lyn.Util.PrivateFiles.EnsureDir(_dir); // 0700: cached values may be private
+            LynServer.Util.PrivateFiles.EnsureDir(_dir); // 0700: cached values may be private
         }
 
         private string FileFor(string key) => Path.Combine(_dir, FileCompiler.Sha1Hex(key) + ".cache");
@@ -146,7 +146,7 @@ public static class LynCache
         {
             long? exp = ttlSeconds.HasValue ? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + ttlSeconds.Value * 1000L : null;
             string json = LynJson.Stringify(new Dictionary<string, object?> { ["key"] = key, ["val"] = value, ["exp"] = exp });
-            Lyn.Util.PrivateFiles.ReplaceAllText(FileFor(key), json);
+            LynServer.Util.PrivateFiles.ReplaceAllText(FileFor(key), json);
             Sweep();
             return value;
         }
@@ -185,7 +185,7 @@ public static class LynCache
             lock (_lock)
             {
                 // Other processes count in the same files
-                using var held = Lyn.Util.PrivateFiles.Lock(Path.Combine(_dir, ".lock"), TimeSpan.FromSeconds(10));
+                using var held = LynServer.Util.PrivateFiles.Lock(Path.Combine(_dir, ".lock"), TimeSpan.FromSeconds(10));
                 object? cur = Get(key);
                 long next = (cur is int or long or double ? Convert.ToInt64(cur) : 0L) + by;
                 Put(key, next, ttlSeconds);
@@ -303,7 +303,7 @@ public static class LynCache
 
         private object? Command(params string[] args)
         {
-            using var client = Lyn.Util.OutboundHttp.ConnectTcp(_host, _port);
+            using var client = LynServer.Util.OutboundHttp.ConnectTcp(_host, _port);
             client.ReceiveTimeout = 2000;
             client.SendTimeout = 2000;
             using var stream = client.GetStream();

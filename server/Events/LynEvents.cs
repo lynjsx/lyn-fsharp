@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace Lyn.Events;
+namespace LynServer.Events;
 
 /// <summary>
 /// Synchronous in-process domain event bus.

@@ -1,6 +1,6 @@
 using System.Net;
 
-namespace Lyn.Http;
+namespace LynServer.Http;
 
 /// <summary>
 /// Trusted reverse proxies (IPs and CIDR ranges, IPv4 and IPv6; never a DNS lookup). Only a request whose socket

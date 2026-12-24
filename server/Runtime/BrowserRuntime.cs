@@ -2,9 +2,9 @@ using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
-using Lyn.Json;
+using LynServer.Json;
 
-namespace Lyn.Runtime;
+namespace LynServer.Runtime;
 
 /// <summary>
 /// Loads prebuilt runtime/dist/*.js (from filesystem or embedded assembly resources)
@@ -68,7 +68,7 @@ public static class BrowserRuntime
             if (File.Exists(path)) return File.ReadAllText(path, Encoding.UTF8);
         }
         Assembly asm = typeof(BrowserRuntime).Assembly;
-        string resName = "Lyn.Runtime.Dist." + fileName;
+        string resName = "LynServer.Runtime.Dist." + fileName;
         using Stream? stream = asm.GetManifestResourceStream(resName);
         if (stream is null) return null;
         using var reader = new StreamReader(stream, Encoding.UTF8);

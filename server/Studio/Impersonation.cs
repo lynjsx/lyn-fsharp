@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
-using Lyn.Auth;
-using Lyn.Http;
+using LynServer.Auth;
+using LynServer.Http;
 
-namespace Lyn.Studio;
+namespace LynServer.Studio;
 
 /// <summary>
 /// Studio's "sign in as": the developer's browser gets a signed cookie, good for an hour, that says whose account to

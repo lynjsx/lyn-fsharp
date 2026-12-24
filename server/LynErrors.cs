@@ -1,4 +1,4 @@
-namespace Lyn;
+namespace LynServer;
 
 public static class LynErrors
 {

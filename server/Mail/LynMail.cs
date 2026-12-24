@@ -1,11 +1,11 @@
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Text;
-using Lyn.Json;
-using Lyn.Queue;
-using Lyn.Studio;
+using LynServer.Json;
+using LynServer.Queue;
+using LynServer.Studio;
 
-namespace Lyn.Mail;
+namespace LynServer.Mail;
 
 /// <summary>
 /// Zero-dependency Mailer supporting ArrayDriver (Fake), LogDriver, pure-C# TCP SmtpDriver
@@ -36,12 +36,12 @@ public static class LynMail
     {
         private readonly TextWriter _out;
         public LogDriver(TextWriter? output = null) => _out = output ?? Console.Out;
-        public void Deliver(Message msg) => _out.WriteLine($"[LynMail] To: {Lyn.Http.LynResponse.LogSafe(msg.To)} | From: {Lyn.Http.LynResponse.LogSafe(msg.From)} | Subject: {Lyn.Http.LynResponse.LogSafe(msg.Subject)}");
+        public void Deliver(Message msg) => _out.WriteLine($"[LynMail] To: {LynServer.Http.LynResponse.LogSafe(msg.To)} | From: {LynServer.Http.LynResponse.LogSafe(msg.From)} | Subject: {LynServer.Http.LynResponse.LogSafe(msg.Subject)}");
     }
 
     public sealed class HttpApiDriver : IDriver
     {
-        private static readonly HttpClient Http = Lyn.Util.OutboundHttp.Create(TimeSpan.FromSeconds(15));
+        private static readonly HttpClient Http = LynServer.Util.OutboundHttp.Create(TimeSpan.FromSeconds(15));
         private readonly string _provider;
         internal string Provider => _provider;
         private readonly string _apiKey;
@@ -107,7 +107,7 @@ public static class LynMail
             CheckHeader("to", msg.To);
             CheckHeader("subject", msg.Subject);
 
-            using var client = Lyn.Util.OutboundHttp.ConnectTcp(_host, _port);
+            using var client = LynServer.Util.OutboundHttp.ConnectTcp(_host, _port);
             client.ReceiveTimeout = 30_000;
             client.SendTimeout = 30_000;
 

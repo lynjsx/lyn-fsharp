@@ -1,11 +1,11 @@
 using System.Collections.Concurrent;
 using System.Text;
-using Lyn.Auth;
-using Lyn.Env;
-using Lyn.Http;
-using Lyn.Json;
+using LynServer.Auth;
+using LynServer.Env;
+using LynServer.Http;
+using LynServer.Json;
 
-namespace Lyn.Service;
+namespace LynServer.Service;
 
 /// <summary>
 /// Microservices RPC mesh client &amp; verifier supporting HMAC-SHA256 V2 signatures with replay protection,
@@ -44,7 +44,7 @@ public static class LynService
     private const int TimeoutSeconds = 10;
 
     // No redirects: a signed call must never be forwarded somewhere else with its headers
-    private static readonly HttpClient Http = Lyn.Util.OutboundHttp.Create(TimeSpan.FromSeconds(TimeoutSeconds));
+    private static readonly HttpClient Http = LynServer.Util.OutboundHttp.Create(TimeSpan.FromSeconds(TimeoutSeconds));
     private static readonly ConcurrentDictionary<string, Target> Registry = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, long> Seen = new(StringComparer.Ordinal);
     private const int MaxSeen = 100_000;

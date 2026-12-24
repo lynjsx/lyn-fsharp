@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using Lyn.Db;
+using LynServer.Db;
 
-namespace Lyn.Ui;
+namespace LynServer.Ui;
 
 /// <summary>
 /// Writes a page that lists, searches, sorts, creates, edits and deletes the rows of a table: <c>lynfs make:crud</c> and
@@ -132,7 +132,7 @@ public static class CrudScaffold
         string cls = $"M{at.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture)}_{name}";
         string file = Path.Combine(cfg.MigrationsDir, cls + ".cs");
         UiKit.Write(file, $$"""
-            using Lyn.Db;
+            using LynServer.Db;
 
             /// <summary>Run with `lynfs migrate`, undone with `lynfs migrate:rollback`.</summary>
             public sealed class {{cls}} : LynDb.IMigration

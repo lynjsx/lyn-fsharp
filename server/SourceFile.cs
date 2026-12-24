@@ -1,4 +1,4 @@
-namespace Lyn;
+namespace LynServer;
 
 /// <summary>
 /// The names of Lyn's source files. Card.lynfs and Card.lfs are the same kind of file: a project may use either extension, or both

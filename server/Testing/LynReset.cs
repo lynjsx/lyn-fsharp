@@ -1,17 +1,17 @@
-using Lyn.Admin;
-using Lyn.Auth;
-using Lyn.Cache;
-using Lyn.Db;
-using Lyn.Env;
-using Lyn.Events;
-using Lyn.Mail;
-using Lyn.Queue;
-using Lyn.Runtime;
-using Lyn.Schedule;
-using Lyn.Service;
-using Lyn.Storage;
+using LynServer.Admin;
+using LynServer.Auth;
+using LynServer.Cache;
+using LynServer.Db;
+using LynServer.Env;
+using LynServer.Events;
+using LynServer.Mail;
+using LynServer.Queue;
+using LynServer.Runtime;
+using LynServer.Schedule;
+using LynServer.Service;
+using LynServer.Storage;
 
-namespace Lyn.Testing;
+namespace LynServer.Testing;
 
 /// <summary>
 /// Puts every process-wide piece of Lyn state back to how a fresh process starts: database connections,

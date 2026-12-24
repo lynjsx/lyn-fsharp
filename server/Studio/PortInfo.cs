@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
-using Lyn.Json;
-using Lyn.Ui;
+using LynServer.Json;
+using LynServer.Ui;
 
-namespace Lyn.Studio;
+namespace LynServer.Studio;
 
 /// <summary>
 /// What Studio's and the Admin Console's pages show that differs between Lyn ports: the framework's name, language and
@@ -112,7 +112,7 @@ internal static class PortInfo
     };
 
     /// <summary>The Admin Console's Docs tab: sections of HTML with the tokens the page fills in.</summary>
-    public static object? AdminDocs() => LynJson.ParseObject(SharedUi.Resource("Lyn.Studio.admin-docs.json")).GetValueOrDefault("sections");
+    public static object? AdminDocs() => LynJson.ParseObject(SharedUi.Resource("LynServer.Studio.admin-docs.json")).GetValueOrDefault("sections");
 
     /// <summary>The "Built-in" list of Studio's Auth &amp; Middleware tab.</summary>
     public static List<Dictionary<string, object?>> BuiltinMiddlewares() => new()

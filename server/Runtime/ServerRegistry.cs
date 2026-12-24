@@ -1,12 +1,12 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Reflection;
-using Lyn.Auth;
-using Lyn.Compiler;
-using Lyn.Http;
-using Lyn.Service;
+using LynServer.Auth;
+using LynServer.Compiler;
+using LynServer.Http;
+using LynServer.Service;
 
-namespace Lyn.Runtime;
+namespace LynServer.Runtime;
 
 /// <summary>
 /// Registry and typed dispatcher for callable server RPC functions, enforcing [Auth], [Permission],
@@ -114,7 +114,9 @@ public sealed class ServerRegistry
             entry.Auth, entry.Permissions, entry.RateLimit, entry.Middlewares,
             args ?? new List<object?>(), null, user, remoteAddr, req));
 
-        object? AsRpcResult(object? result)
+        object? AsRpcResult(object? result) => Host.Values is { } hv && entry.CalledFromBrowser && req?.ServiceVerified != true ? hv.ToBrowser(RpcResult(result)) : RpcResult(result);
+
+        object? RpcResult(object? result)
         {
             if (entry.Middlewares is not { Count: > 0 } || result is not LynResponse res) return result;
             string body = res.Body().Trim();

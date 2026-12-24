@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
-namespace Lyn.Http;
+namespace LynServer.Http;
 
 /// <summary>
 /// Zero-dependency cross-platform HTTP/1.1 server built on TcpListener with SSE streaming support.

@@ -1,4 +1,4 @@
-namespace Lyn.Runtime;
+namespace LynServer.Runtime;
 
 /// <summary>
 /// Represents a rendered HTML fragment returned by a .lynfs component.
@@ -6,6 +6,8 @@ namespace Lyn.Runtime;
 public sealed class LynNode
 {
     public string Html { get; }
+    /// <summary>Whether this is exactly one element: a component's marks can go on it.</summary>
+    public bool Root { get; init; }
 
     public LynNode(string? html)
     {
