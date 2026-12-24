@@ -25,7 +25,7 @@ namespace LynServer.Ui;
 /// </summary>
 public static class RemoteRegistry
 {
-    public const string DefaultRepo = "lynjsx/cs-components";
+    public const string DefaultRepo = "lynjsx/fsharp-components";
     public const string DefaultBranch = "main";
     public const string LockFile = "lyn-ui.lock.json";
     private const string Bundle = ".lyn-ui.json";

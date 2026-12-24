@@ -55,6 +55,7 @@ let private friendly (u: Unit1) (all: Unit1 list) (d: FSharpDiagnostic) (pos: in
     | 10 when m.StartsWith "Unexpected symbol ')'" && (u.Src.Text.Length <= pos || u.Src.Text[pos] <> ')') -> "The code in these braces isn't complete: something is missing at its end"
     | 1 when m.Contains "LynHandler" || m.Contains "LynProbe" -> m
     | 1 | 193 when m.Contains "expected to have type 'unit' but here has type 'LynNode'" || m.Contains "'LynNode' is not compatible with type 'unit'" -> "An if without else works right behind the { only. Here it needs one, such as else <></>, or braces of its own: <>{if ... then ...}</>"
+    | _ when m.StartsWith "Invalid interpolated string. " && m.Contains "ormat specifier" -> "In a $\"...\" text a % sign is written twice: $\"{percent}%%\""
     | 27 -> m.Replace("Consider using the mutable keyword", "In a component, let x = state ... makes a value that handlers may change; in other code it takes the mutable keyword")
     | _ -> m
 
@@ -254,9 +255,10 @@ type HostCompiler() =
             for x in (job.Facts m).Signals.Values do
                 if x.Kind = "context" then
                     match x.Args with
-                    | Const((:? string as k), _) :: _ ->
-                        s.Add(struct (k, "read", x.Name, null, x.Name))
-                        if exists (function Call(None, g, _, _, Value v :: _) when fullName g = "Lyn.Functions.op_ColonEquals" && v.DisplayName = x.Name -> true | _ -> false) m.Body then s.Add(struct (k, "write", x.Name, null, x.Name))
+                    | Const((:? string as k), _) :: rest ->
+                        let first = match rest |> List.tryPick (fun a -> c.Range a.Range) with Some(a, b) -> c.Unit.Src.Text.Substring(a, b - a) | None -> null
+                        s.Add(struct (k, "read", "context", first, x.Name))
+                        if exists (function Call(None, g, _, _, Value v :: _) when fullName g = "Lyn.Functions.op_ColonEquals" && v.DisplayName = x.Name -> true | _ -> false) m.Body then s.Add(struct (k, "write", "context", null, x.Name))
                     | _ -> ()
             if s.Count > 0 then stores[f.Name] <- s
         Analyzer.FileGraph(Renders = renders, Stores = stores)

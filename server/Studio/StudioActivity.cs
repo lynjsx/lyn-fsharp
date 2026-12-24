@@ -301,7 +301,7 @@ internal sealed class StudioActivity
         catch (Exception e) { problem = Mask.Message(e); }
         var tasks = LynSchedule.Tasks();
         int at = tasks.Select((t, i) => Activity.TaskId(i, t.Name)).ToList().IndexOf(id ?? "");
-        if (problem is null && at < 0) problem = "`lynfs schedule:run` doesn't know this task: register it in app/LynStartup.cs";
+        if (problem is null && at < 0) problem = "`lynfs schedule:run` doesn't know this task: register it in app/AppSetup.fs";
         if (problem is not null)
         {
             Answer(file, Map(("status", "failed"), ("error", problem)));

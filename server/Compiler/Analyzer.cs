@@ -21,7 +21,7 @@ public static class Analyzer
         public PermissionAnn(string key, string label, string group, string description, string fallback, bool enforce)
         {
             string clean = (key ?? "").Trim();
-            if (clean.Length == 0) throw new ArgumentException("[Permission] key cannot be empty");
+            if (clean.Length == 0) throw new ArgumentException("[<Permission>] key cannot be empty");
             Key = clean;
             Label = (label ?? "").Trim();
             Group = (group ?? "").Trim();

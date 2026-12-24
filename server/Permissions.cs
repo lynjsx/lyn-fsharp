@@ -13,7 +13,7 @@ namespace LynServer;
 ///   1. JSX element tag:        &lt;div permission="tasks.delete"&gt;...&lt;/div&gt;
 ///   2. JSX component tag:      &lt;BillingPanel permission="billing.view" /&gt;
 ///   3. Component/route/RPC:    [Permission("analytics.view", Label = "View Analytics", Group = "Analytics")]
-///   4. Body or JSX flow:       isAllowed("tasks.create") / is_allowed("tasks.create")
+///   4. Body or JSX flow:       isAllowed "tasks.create"
 ///   5. Programmatic registry:  Permissions.Define("reports.export", ...)
 ///
 /// Persists Roles, User Groups, Memberships, and Custom Permissions via 7 lyn_* SQL tables
@@ -31,7 +31,7 @@ public static class Permissions
 
     private static readonly Regex ValidPermKeyRe = new(@"^[a-z0-9][a-z0-9._:*-]{0,188}\z", RegexOptions.Compiled);
     private static readonly Regex JsxPermAttrRe = new(@"<([A-Za-z][A-Za-z0-9_.:-]*)\b[^>]*?\bpermission\s*=\s*(?:""([^""]+)""|'([^']+)')", RegexOptions.Singleline | RegexOptions.Compiled);
-    private static readonly Regex CallPermRe = new(@"(?:\b(?:isAllowed|is_allowed)|Permissions\.Allowed)\s*\(\s*(?:""([^""]+)""|'([^']+)')", RegexOptions.Compiled);
+    private static readonly Regex CallPermRe = new(@"\bisAllowed\s*\(?\s*(?:""([^""]+)""|'([^']+)')", RegexOptions.Compiled);
     private static readonly Regex SlugBadRe = new(@"[^a-z0-9]+", RegexOptions.Compiled);
 
     private static readonly ConcurrentDictionary<string, Dictionary<string, object?>> DefinedMap = new(StringComparer.Ordinal);
@@ -823,14 +823,14 @@ public static class Permissions
 
         void Declared(IEnumerable<Compiler.Analyzer.PermissionAnn> keys, string name, string file, int line)
         {
-            foreach (var p in keys) Upsert(p.Key, p.Label, p.Group, p.Description, Source("component_attr", "[Permission]", name, project!.DisplayPath(file), line));
+            foreach (var p in keys) Upsert(p.Key, p.Label, p.Group, p.Description, Source("component_attr", "[<Permission>]", name, project!.DisplayPath(file), line));
         }
 
         // 1. Programmatically defined
         foreach (var kv in DefinedMap)
         {
             var d = kv.Value;
-            Upsert(kv.Key, d["label"]?.ToString() ?? "", d["category"]?.ToString() ?? "", d["description"]?.ToString() ?? "", Source("custom", "Permissions.Define()"));
+            Upsert(kv.Key, d["label"]?.ToString() ?? "", d["category"]?.ToString() ?? "", d["description"]?.ToString() ?? "", Source("custom", "Permissions.define"));
         }
 
         // 2. Stored custom permissions

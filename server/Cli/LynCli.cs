@@ -183,7 +183,7 @@ public static class LynCli
                     return 1;
                 }
             }
-            else if (splitSpec == "*") stdout.WriteLine("  --split: the app has no [Service(\"...\")] functions; running as one process.");
+            else if (splitSpec == "*") stdout.WriteLine("  --split: the app has no functions with [<Service \"...\">]; running as one process.");
             stdout.WriteLine("  Split services: " + LynJson.Stringify(LynService.Services()));
         }
         using var stopChildren = new DisposeAction(() => { foreach (var c in children) LynServer.Util.ChildProcess.Kill(c); });
@@ -527,7 +527,7 @@ public static class LynCli
 
     private static string MakePage(LynConfig cfg, string asked, bool force)
     {
-        string pages = cfg.PagesDir() ?? throw new ArgumentException("lyn.json says \"pages\": false: write a component with [Route(\"/path\")] instead");
+        string pages = cfg.PagesDir() ?? throw new ArgumentException("lyn.json says \"pages\": false: write a component with [<Page \"/path\">] instead");
         string route = asked.Trim('/');
         route = SourceFile.Without(route);
         const string word = @"[A-Za-z0-9_-]+", param = @"\[(?:\.\.\.)?[A-Za-z_][A-Za-z0-9_]*\]";

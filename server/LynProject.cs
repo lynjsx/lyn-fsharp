@@ -349,7 +349,7 @@ public sealed partial class LynProject : IDisposable
         foreach (var t in types)
         {
             if (!typeof(Http.ILynMiddleware).IsAssignableFrom(t) || t.IsAbstract || t.GetConstructor(Type.EmptyTypes) is null)
-                throw new LynErrors.CompileError($"[Middleware(typeof({t.Name}))]: the class must implement ILynMiddleware and have a public constructor without parameters (or register it with app.Use(new {t.Name}(...)))", file, line, 1);
+                throw new LynErrors.CompileError($"[<Middleware(typeof<{t.Name}>)>]: the class must implement ILynMiddleware and have a public constructor without parameters (or run it around every request: app.Use({t.Name}(...)) |> ignore)", file, line, 1);
             made.Add((Http.ILynMiddleware)Activator.CreateInstance(t)!);
         }
         return made;
@@ -368,7 +368,7 @@ public sealed partial class LynProject : IDisposable
         foreach (var c in _components.Values)
         {
             if ((c.RateLimit is null && c.Middlewares is null) || served.Contains(c.Name)) continue;
-            throw new LynErrors.CompileError($"{(c.RateLimit is not null ? "[RateLimit]" : "[Middleware]")} does nothing on {c.Name}: it is neither a page nor a layout. Put it on the page, or on the server function it calls", c.File, c.Line, 1);
+            throw new LynErrors.CompileError($"{(c.RateLimit is not null ? "[<RateLimit>]" : "[<Middleware>]")} does nothing on {c.Name}: it is neither a page nor a layout. Put it on the page, or on the server function it calls", c.File, c.Line, 1);
         }
     }
 
@@ -388,7 +388,7 @@ public sealed partial class LynProject : IDisposable
                 if (fn.Admin is null || fn.Route is not null || fn.IsPrivate || !calls.Contains(fn.Name)) continue;
                 var caller = all.First(c => c.BrowserCalls.Contains(fn.Name));
                 throw new LynErrors.CompileError(
-                    $"{fn.Name}() has [Admin]: only the Admin Console calls it, so browser code can't. Write a function for this page that does what its visitors may do",
+                    $"{fn.Name} has [<Admin>]: only the Admin Console calls it, so browser code can't. Write a function for this page that does what its visitors may do",
                     caller.File, CallLine(caller, fn.Name), 1);
             }
         }
