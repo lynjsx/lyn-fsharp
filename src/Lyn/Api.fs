@@ -178,8 +178,8 @@ module Functions =
     /// A value that the page follows: `let count = state 0`. It changes in handlers only: `count <- count + 1`.
     let state (initial: 'T) : 'T = initial
 
-    /// What a component's state is while the server draws it changes in the browser only. The compiler writes this for `x <- value`.
-    let (<~) (_state: 'T) (_value: 'T) : unit = browser ()
+    /// The compiler writes this for `x <- value` where x is state: it changes in the browser only.
+    let (:=) (_state: 'T) (_value: 'T) : unit = browser ()
 
     /// A value that several components share by its key: `let theme = context "theme" "light"`.
     let context (key: string) (initial: 'T) : 'T = Base.Context<'T>(key, initial)

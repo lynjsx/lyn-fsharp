@@ -1,0 +1,13 @@
+{
+  "name": "lyn-fsharp-dev",
+  "private": true,
+  "description": "Tools for working on Lyn F# itself. Apps made with Lyn F# don't need Node.",
+  "type": "module",
+  "scripts": {
+    "build": "node runtime/build.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "29.1.1",
+    "terser": "5.51.4"
+  }
+}

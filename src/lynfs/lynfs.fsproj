@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>lynfs</AssemblyName>
+    <Version>0.1.0</Version>
+    <DisableImplicitFSharpCoreReference>true</DisableImplicitFSharpCoreReference>
+    <DisableImplicitSystemValueTupleReference>true</DisableImplicitSystemValueTupleReference>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <UseAppHost>false</UseAppHost>
+    <TieredPGO>false</TieredPGO>
+    <NoWarn>$(NoWarn);FS3370;FS0057;FS0025</NoWarn>
+    <FSharpFolder>$(NetCoreRoot)/sdk/$(NETCoreSdkVersion)/FSharp</FSharpFolder>
+    <FSharpFolder Condition="!Exists('$(FSharpFolder)/FSharp.Core.dll')">$(MSBuildToolsPath)/FSharp</FSharpFolder>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Scan.fs" />
+    <Compile Include="Front.fs" />
+    <Compile Include="Types.fs" />
+    <Compile Include="Checks.fs" />
+    <Compile Include="Table.fs" />
+    <Compile Include="Emit.fs" />
+    <Compile Include="Browser.fs" />
+    <Compile Include="Compiler.fs" />
+    <Compile Include="Program.fs" />
+    <ProjectReference Include="../Lyn/Lyn.FSharp.fsproj" />
+    <!-- F#'s own compiler, from the SDK that is here: nothing is downloaded, and it isn't copied either -->
+    <Reference Include="FSharp.Core"><HintPath>$(FSharpFolder)/FSharp.Core.dll</HintPath></Reference>
+    <Reference Include="FSharp.Compiler.Service"><HintPath>$(FSharpFolder)/FSharp.Compiler.Service.dll</HintPath></Reference>
+    <Reference Include="FSharp.DependencyManager.Nuget"><HintPath>$(FSharpFolder)/FSharp.DependencyManager.Nuget.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

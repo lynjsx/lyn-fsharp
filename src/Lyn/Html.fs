@@ -134,18 +134,12 @@ type LynHtml internal () =
             fields.Push(Value(match box value with null -> box "" | v -> v))
         else sb.Append(Base.Attr(name, box value)) |> ignore
 
-    /// Only for the list that the element is in.
-    member _.Key(_value: 'T) = ()
 
     /// HTML that is trusted: what rawHtml made. Text that somebody wrote is never HTML by itself.
     member _.Html(value: LynNode) =
         sb.Append(" data-pe-html=\"\"") |> ignore
         fields.Pop() |> ignore
         fields.Push(Inner(if isNull value then "" else value.Html))
-
-    member _.On(_event: string, _handler: LynEvent -> unit) = ()
-    member _.Does(_event: string, _handler: LynEvent -> unit) = ()
-    member _.Does(_event: string, _handler: unit -> unit) = ()
 
     member _.Open() =
         sb.Append '>' |> ignore
@@ -172,6 +166,9 @@ type LynHtml internal () =
     member _.Txt(text: string) =
         if depth = 0 then other <- true
         if not (filled ()) then sb.Append(Base.Esc text) |> ignore
+
+    /// Text as it is: what is written in <script> and <style>.
+    member _.Source(text: string) = sb.Append text |> ignore
 
     member _.Put(value: 'T) =
         if depth = 0 then other <- true
@@ -228,9 +225,12 @@ type LynScope(name: string) =
         if isNull live then live <- Dict()
         live[name] <- Base.Live(channel, rpc, List<obj>(args |> Array.map (Values.wire null)))
 
-    /// Something of the server's that the browser part reads. What the server can't work out here, its own markup didn't need either.
-    member _.Cap(key: string, value: unit -> 'T) =
-        try props[key] <- box (value ())
+    /// Something of the server's that the browser part reads.
+    member _.Cap(key: string, value: 'T) = props[key] <- box value
+
+    /// Works out such values. What the server can't work out here, its own markup didn't need either.
+    member _.Try(key: string, work: unit -> unit) =
+        try work ()
         with :? LynErrors.HttpError | :? LynErrors.ValidationError -> reraise () | e -> LynScope.Failed(name, key, e)
 
     static member internal Failed(name: string, key: string, e: exn) =
@@ -274,9 +274,33 @@ type LynScope(name: string) =
 
     static member private WithState(html: string, island: ComponentContext.IslandRecord) = html + ComponentContext.RenderIslandStateScript island
 
-module LynMarkup =
+/// What the compiler checks markup with: the same names as LynHtml's, each with the number of its place in the file.
+type LynProbe internal () =
+    member _.Tag(_id: int, _name: string) = ()
+    member _.Attr(_id: int, _name: string, _value: 'T) = ()
+    member _.Html(_id: int, _value: LynNode) = ()
+    member _.Key(_id: int, _value: 'T) = ()
+    member _.On(_id: int, _event: string, _handler: LynEvent -> unit) = ()
+    member _.Does(_id: int, _event: string, _handler: 'F) = ()
+    member _.Open() = ()
+    member _.End() = ()
+    member _.Txt(_text: string) = ()
+    member _.Source(_text: string) = ()
+    member _.Put(_id: int, _value: 'T) = ()
+    member _.Allowed(_id: int, _permission: string) = false
+    member _.Comp(_id: int, _name: string, _render: unit -> LynNode) = ()
+    member _.Keyed(_id: int, _name: string, _key: 'K, _render: unit -> LynNode) = ()
+
+[<AbstractClass; Sealed>]
+type LynMarkup private () =
     /// Markup: what the function writes.
-    let node (write: LynHtml -> unit) : LynNode =
+    static member node(write: LynHtml -> unit) : LynNode =
         let h = LynHtml()
         write h
         h.Node()
+    static member probe(_write: LynProbe -> unit) : LynNode = LynNode ""
+    static member may(permission: string) = permission.Split('|') |> Array.exists (fun p -> Permissions.Allowed(p.Trim()))
+    static member empty : LynNode = LynNode ""
+    /// A value for a parameter that may be left out.
+    static member opt(value: 'T option) : 'T option = value
+    static member opt(value: 'T) : 'T option = Some value
