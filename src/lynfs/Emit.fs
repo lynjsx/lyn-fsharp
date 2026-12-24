@@ -228,7 +228,7 @@ type Part(script: Script) =
                 if i >= args.Length then "undefined"
                 else
                     match m.Groups[1].Value with
-                    | "" -> args[i]
+                    | "" -> (let next = m.Index + m.Length in if next < template.Length && template[next] = '(' && args[i].Contains "=>" then "(" + args[i] + ")" else args[i])
                     | "c" -> comparer at (result i)
                     | "k" -> js (string (kind (result i)))
                     | "o" -> comparer at types[i]

@@ -834,6 +834,6 @@ type Island(job: Job, m: Member, plan: Plan) =
             computed[k] <- n
             attempt x (fun () ->
                 let code = x.Arrow(fun env -> x.Ex(value, env))
-                x.Script.Parts.Add $"const {n} = (s, p) => __pe.d(s, {js n}, () => {code});")
+                x.Script.Parts.Add $"const {n} = (s, p) => {code};")
         else x.Effect value
 
