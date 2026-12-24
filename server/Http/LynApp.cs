@@ -853,6 +853,12 @@ public sealed class LynApp
         }
         foreach (var kv in json) merged[kv.Key] = kv.Value;
         foreach (var kv in routeParams) merged[kv.Key] = kv.Value;
+        // An endpoint with one record to fill takes the whole body for it: send(order), not send({ order: order })
+        if (json.Count > 0 && Compiler.Host.Values is { } values)
+        {
+            var open = ep.Method.GetParameters().Select((p, i) => (p.ParameterType, Name: i < ep.FnParams.Count ? ep.FnParams[i].Name : p.Name ?? "")).Where(p => !routeParams.ContainsKey(p.Name)).ToList();
+            if (open.Count == 1 && !merged.ContainsKey(open[0].Name) && values.TakesWhole(open[0].ParameterType)) merged[open[0].Name] = json;
+        }
 
         var ctx = new ComponentContext(new ContextStore(), Project.LiveHub, activeUser) { Request = req };
         try
@@ -981,7 +987,7 @@ public sealed class LynApp
 
     private LynResponse? ServeStatic(string path)
     {
-        string rel = path.TrimStart('/');
+        string rel = Uri.UnescapeDataString(path).TrimStart('/'); // (a file's name may have letters that an address writes as %C3%BC)
         if (rel.Length == 0 || rel.Contains("..", StringComparison.Ordinal) || rel.Contains('\0') || rel.Contains('\\')) return null;
         // Dotfiles and dot-directories (.env, .git/...) are never served
         foreach (string seg in rel.Split('/'))

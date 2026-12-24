@@ -252,3 +252,4 @@ module Values =
                     | ValueNone -> false
             member _.ToJson v = json v
             member _.ToBrowser v = wire null v
+            member _.TakesWhole t = FSharpType.IsRecord(t, true)

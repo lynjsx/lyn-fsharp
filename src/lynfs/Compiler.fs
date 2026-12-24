@@ -392,7 +392,8 @@ type HostCompiler() =
         let paths = made |> List.map (fun m -> (let p = Path.Combine(folder, m.Unit.Module + ".fs") in write p m.Written; p))
         let dll = Path.Combine(folder, "app.dll")
         let args = [| yield "fsc.exe"; yield "-o:" + dll; yield! HostCompiler.Flags; yield "--debug:embedded"; if x.Final then yield $"--pathmap:{folder}=app,{config.Root}/="
-                      yield "--optimize+"; yield "--crossoptimize-"
+                      // (while developing every line keeps its place, so that an error names the one that threw)
+                      yield (if x.Final then "--optimize+" else "--optimize-"); yield "--crossoptimize-"; yield "--tailcalls-"
                       for r in references [ Path.Combine(config.Root, "lib") ] do yield "-r:" + r
                       yield! paths |]
         let diagnostics, failure = checker.Value.Compile args |> Async.RunSynchronously

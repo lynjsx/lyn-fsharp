@@ -188,7 +188,7 @@ public sealed class LynResponse
     // Browsers drop tabs and line breaks in a URL and read "\" as "/": "/<tab>/evil.example" and "/\evil.example" would
     // lead away from a path that looked local to the app. Percent-encoded they stay what they are, part of the path.
     private static string PlainUrl(string url) =>
-        string.Concat(url.Trim().Select(c => c < 0x20 || c == 0x7f || (c == '\\' && url.TrimStart().StartsWith('/')) ? "%" + ((int)c).ToString("X2") : c.ToString()));
+        string.Concat(url.Trim().Select(c => c <= 0x20 || c == 0x7f || (c == '\\' && url.TrimStart().StartsWith('/')) ? "%" + ((int)c).ToString("X2") : c.ToString()));
 
     private static string Ascii(string text) =>
         text.All(char.IsAscii) ? text : string.Concat(text.EnumerateRunes().Select(r => r.IsAscii ? r.ToString() : Uri.EscapeDataString(r.ToString())));

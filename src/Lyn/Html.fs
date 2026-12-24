@@ -117,6 +117,10 @@ type LynHtml internal () =
     let plain = Drawn.Depth > 0
     static let voids = HashSet<string>([ "area"; "base"; "br"; "col"; "embed"; "hr"; "img"; "input"; "link"; "meta"; "param"; "source"; "track"; "wbr" ])
 
+    /// A browser leaves out the line break that a textarea begins with, so one that is the text's own comes twice.
+    let area (html: string) =
+        if html <> "" && tags.Count > 0 && tags.Peek() = "textarea" && sb[sb.Length - 1] = '>' && html[0] = '\n' then sb.Append '\n' |> ignore
+
     let filled () =
         fields.Count > 0 && (match fields.Peek() with Inner _ -> true | Value _ -> tags.Peek() = "textarea" | NoField -> false)
 
@@ -165,14 +169,20 @@ type LynHtml internal () =
 
     member _.Txt(text: string) =
         if depth = 0 then other <- true
-        if not (filled ()) then sb.Append(Base.Esc text) |> ignore
+        if not (filled ()) then
+            let html = Base.Esc text
+            area html
+            sb.Append html |> ignore
 
     /// Text as it is: what is written in <script> and <style>.
     member _.Source(text: string) = sb.Append text |> ignore
 
     member _.Put(value: 'T) =
         if depth = 0 then other <- true
-        if not (filled ()) then sb.Append(Base.Child(box value)) |> ignore
+        if not (filled ()) then
+            let html = Base.Child(box value)
+            area html
+            sb.Append html |> ignore
 
     /// A text that follows state.
     member h.Text(slot: int, value: 'T) =

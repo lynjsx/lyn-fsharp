@@ -96,7 +96,7 @@ public static class LynSourceMap
             string? fn = frame.GetFileName();
             if (!string.IsNullOrEmpty(fn))
             {
-                outList.Add(new MappedFrame(CodeFiles.GetValueOrDefault(fn, fn), fn, line, method?.Name ?? "", false, type is not null && type.Assembly != typeof(LynSourceMap).Assembly));
+                outList.Add(new MappedFrame(CodeFiles.GetValueOrDefault(fn, fn), fn, line, method?.Name ?? "", false, type is not null && !IsLibrary(type.Assembly)));
             }
         }
         // .NET keeps only the text of the trace of what went wrong in static fields
@@ -106,6 +106,10 @@ public static class LynSourceMap
                     outList.Add(new MappedFrame(of.DisplayPath, of.AbsoluteFile, srcLine, ".cctor", true, true));
         return outList;
     }
+
+    /// <summary>F#'s own library says its files and lines too, and so does Lyn's: neither is the app's.</summary>
+    private static bool IsLibrary(System.Reflection.Assembly a) =>
+        a == typeof(LynSourceMap).Assembly || a.GetName().Name is "FSharp.Core" or "Lyn.FSharp";
 
     private static readonly Regex TraceLineRe = new(@"^\s+at (Lyn\.Compiled\.\w+)\..*:line ([0-9]{1,9})\r?$", RegexOptions.Multiline | RegexOptions.CultureInvariant);
 

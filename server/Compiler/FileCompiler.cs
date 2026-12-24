@@ -63,6 +63,8 @@ public interface IHostValues
     object? ToJson(object value);
     /// <summary>The answer of a server function as the browser's code reads it.</summary>
     object? ToBrowser(object? value);
+    /// <summary>A record: an endpoint with one of them takes the whole body for it.</summary>
+    bool TakesWhole(Type type);
 }
 
 /// <summary>A value of the library's that wraps one that the server knows.</summary>

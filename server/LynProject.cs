@@ -421,8 +421,18 @@ public sealed partial class LynProject : IDisposable
                     byName.Add(fn.Name);
         // One page, layout and 404 page for a place: which of two files counts would be a matter of their order
         var places = new Dictionary<string, string>(StringComparer.Ordinal);
+        var addresses = new Dictionary<string, (string File, int Line)>(StringComparer.Ordinal);
         foreach (var cf in _compiledFiles.Values)
         {
+            foreach (var c in cf.Analysis.Components)
+            {
+                if (c.Route is null) continue;
+                if (!addresses.TryAdd(PartNameRe.Replace(c.Route.Path, "$1"), (cf.File, c.Line)))
+                {
+                    var other = addresses[PartNameRe.Replace(c.Route.Path, "$1")];
+                    throw new LynErrors.CompileError($"{DisplayPath(cf.File)} and {DisplayPath(other.File)}:{other.Line} both have a page at {c.Route.Path}: give one of them another address", cf.File, c.Line, 1);
+                }
+            }
             if (Config.PagesDir() is not { } pagesDir || !LynConfig.Within(cf.File, pagesDir) || cf.Analysis.Components.Count == 0) continue;
             string stem = SourceFile.Name(cf.File), kind = IsLayout(stem) ? "layout" : IsNotFound(stem) ? "not_found" : "";
             if (kind.Length == 0 && cf.Analysis.Components[^1].Route is not null) continue; // its address is its own

@@ -197,10 +197,22 @@ let read (checker: FSharpChecker) (options: FSharpParsingOptions) (root: string)
                             let o = owner tokens[n].Start
                             if not (signals.ContainsKey o) then signals[o] <- HashSet()
                             signals[o].Add(word tokens[n]) |> ignore
+        // A handler may have a variable of its own with the name of state: let mutable count = 0
+        let firsts = [| for i in 0 .. tokens.Count - 1 do if i = 0 || src.Line tokens[i].Start <> src.Line tokens[i - 1].Start then tokens[i].Start |]
+        let own =
+            [| for i in 0 .. tokens.Count - 3 do
+                if word tokens[i] = "let" && word tokens[i + 1] = "mutable" then
+                    let column = src.Column tokens[i].Start
+                    let after = match firsts |> Array.tryFind (fun p -> p > tokens[i].Start && src.Column p < column) with Some p -> p | None -> text.Length
+                    let mutable j = i + 2
+                    while j < tokens.Count && word tokens[j] <> "=" && word tokens[j] <> "let" do
+                        struct (word tokens[j], tokens[i].Start, after)
+                        j <- j + 1 |]
+        let isOwn name pos = own |> Array.exists (fun struct (n, a, b) -> n = name && a < pos && pos < b)
         for i in 1 .. tokens.Count - 1 do
             if word tokens[i] = "<-" && tokens[i - 1].Kind = Operand && not (i > 1 && word tokens[i - 2] = ".") then
                 match signals.TryGetValue(owner tokens[i].Start) with
-                | true, s when s.Contains(word tokens[i - 1]) -> changes.Add tokens[i].Start |> ignore
+                | true, s when s.Contains(word tokens[i - 1]) && not (isOwn (word tokens[i - 1]) tokens[i].Start) -> changes.Add tokens[i].Start |> ignore
                 | _ -> ()
     { Src = src; Plain = plain; Module = modul; Header = header; Pieces = pieces; Tokens = tokens; Functions = functions; Types = List.ofSeq types; Changes = changes; Signals = signals }
 
@@ -305,12 +317,17 @@ type Out(marks: bool) =
     member o.Copy(u: Unit1, a: int, b: int, shift: int) =
         let s = u.Src.Text
         let mutable i = a
+        // (a line inside a text can't have a word of the compiler's in front of it)
+        let inText p = u.Tokens |> Seq.exists (fun t -> t.Start < p && p < t.Stop)
         o.Note(a, 0)
         while i < b do
             if s[i] = '\n' then
                 o.Raw "\n"
                 i <- i + 1
                 if i < b && s[i] <> '\n' && s[i] <> '\r' then
+                    if marks && follows <> u.Src.Line i && not (inText i) then
+                        o.Raw $"# {u.Src.Line i} \"{u.Src.File}\"\n"
+                        follows <- u.Src.Line i
                     o.Raw(String(' ', shift))
                     o.Note(i, 0)
             elif u.Changes.Contains i then
@@ -415,6 +432,9 @@ type Emitter(u: Unit1, index: Index, plan: Plan option) =
             let n = src.Text.IndexOf('\n', i)
             i <- if n < 0 then b else n + 1
         if m = Int32.MaxValue then 0 else m
+
+    /// An error in { ... } is one of the line where its code begins, not of the line with the brace.
+    let code (h: Hole) = (let mutable i = h.From in (while i < h.To && Char.IsWhiteSpace src.Text[i] do i <- i + 1); if i < h.To then i else h.From)
 
     member _.Out = out
 
@@ -523,7 +543,7 @@ type Emitter(u: Unit1, index: Index, plan: Plan option) =
                 | Words w when name <> "html" -> (out.Line(c, src, a.Pos); out.Note(a.Pos, -1); out.Raw $"{h}.Attr({num a.Pos}{literal name}, {literal w})")
                 | Expr x ->
                     if name <> "key" || checking then
-                        out.Line(c, src, a.Pos)
+                        out.Line(c, src, code x)
                         out.Note(a.Pos, -1)
                         e.Hole(x, c, (if name = "html" then $"{h}.Html({num a.Pos}" elif name = "key" then $"{h}.Key({num a.Pos}" else $"{h}.Attr({num a.Pos}{literal name}, "), ")")
                 | _ -> fail src a.Pos $"{name} needs a value in braces: {name}={{...}}"
@@ -540,7 +560,7 @@ type Emitter(u: Unit1, index: Index, plan: Plan option) =
         | Child n -> e.Node(n, c, h)
         | Hole x ->
             let put () =
-                out.Line(c, src, x.From)
+                out.Line(c, src, code x)
                 out.Note(x.From, -1)
                 match plan with
                 | Some p when p.Texts.ContainsKey x.Key -> e.Hole(x, c, $"{h}.Text({p.Texts[x.Key]}, ", ")")
